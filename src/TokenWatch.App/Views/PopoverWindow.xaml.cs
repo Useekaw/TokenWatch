@@ -1,3 +1,4 @@
+using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
@@ -6,6 +7,7 @@ using System.Windows.Interop;
 using Microsoft.Extensions.Logging;
 using TokenWatch.App.Platform;
 using TokenWatch.Core.Display;
+using TokenWatch.Core.Logging;
 using TokenWatch.Core.Models;
 using TokenWatch.Core.Storage;
 
@@ -279,6 +281,15 @@ public partial class PopoverWindow : Window
             PopoverLeft = Left + ShadowMargin,
             PopoverBottom = Top + ActualHeight - ShadowMargin,
         };
-        _store.Save(_settings);
+
+        try
+        {
+            _store.Save(_settings);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Losing the pinned position must not end the app.
+            _log.LogWarning("Settings not saved: {Error}", LogSafety.Describe(exception));
+        }
     }
 }

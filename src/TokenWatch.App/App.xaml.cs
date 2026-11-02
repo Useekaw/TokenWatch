@@ -56,7 +56,7 @@ public partial class App : Application
             return;
         }
 
-        var fake = e.Args.FirstOrDefault(arg => arg.StartsWith(FakeSwitch, StringComparison.Ordinal));
+        var fake = e.Args.FirstOrDefault(arg => arg is FakeSwitch or FakeSignedOutSwitch);
         var paths = new StoragePaths(
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TokenWatch"));
         if (fake is not null)
