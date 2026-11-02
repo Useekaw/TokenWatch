@@ -88,7 +88,8 @@ public sealed class ClaudeProvider(Language language = Language.German) : IUsage
     private static TimeSpan? RetryAfter(HttpResponseMessage response, DateTimeOffset now)
     {
         var header = response.Headers.RetryAfter;
-        return header?.Delta ?? (header?.Date is { } date ? date - now : null);
+        var wait = header?.Delta ?? (header?.Date is { } date ? date - now : null);
+        return wait < TimeSpan.Zero ? TimeSpan.Zero : wait;
     }
 
     private static RefreshOutcome ToOutcome(

@@ -53,8 +53,14 @@ public sealed class ClaudeLogScanner
                 return false;
             }
 
-            _nextScan = now + Interval;
             Scan(ct);
+
+            // A cancelled scan stopped early, the rest stays due.
+            if (!ct.IsCancellationRequested)
+            {
+                _nextScan = now + Interval;
+            }
+
             return true;
         }
     }

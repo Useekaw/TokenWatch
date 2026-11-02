@@ -346,6 +346,19 @@ public sealed class ClaudeLogScannerTests : IDisposable
     }
 
     [Fact]
+    public void Cancelled_scan_stays_due()
+    {
+        Write(Line("m1", 1));
+        var scanner = new ClaudeLogScanner(_context);
+
+        scanner.ScanIfDue(new CancellationToken(canceled: true));
+        Assert.Empty(scanner.Days);
+
+        Assert.True(scanner.ScanIfDue());
+        Assert.Equal(1, Output(scanner));
+    }
+
+    [Fact]
     public async Task Async_scan_gives_the_same_result()
     {
         Write(Line("m1", 1));

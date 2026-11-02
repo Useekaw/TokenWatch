@@ -212,6 +212,16 @@ public sealed class ClaudeProviderTests : IDisposable
     }
 
     [Fact]
+    public async Task Rate_limit_with_past_date_waits_zero()
+    {
+        _handler.Reply(HttpStatusCode.TooManyRequests, "{}", date: Now.AddMinutes(-3));
+
+        var outcome = await Refresh();
+
+        Assert.Equal(TimeSpan.Zero, outcome.RetryAfter);
+    }
+
+    [Fact]
     public async Task Rate_limit_without_header_has_no_wait()
     {
         _handler.Reply(HttpStatusCode.TooManyRequests, "{}");
