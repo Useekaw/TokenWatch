@@ -7,7 +7,22 @@ public sealed record TokenUsage(
     long CacheRead = 0,
     long CacheWrite5m = 0,
     long CacheWrite1h = 0,
-    long Output = 0);
+    long Output = 0)
+{
+    public static TokenUsage operator +(TokenUsage left, TokenUsage right) => new(
+        left.Input + right.Input,
+        left.CacheRead + right.CacheRead,
+        left.CacheWrite5m + right.CacheWrite5m,
+        left.CacheWrite1h + right.CacheWrite1h,
+        left.Output + right.Output);
+
+    public static TokenUsage operator -(TokenUsage left, TokenUsage right) => new(
+        left.Input - right.Input,
+        left.CacheRead - right.CacheRead,
+        left.CacheWrite5m - right.CacheWrite5m,
+        left.CacheWrite1h - right.CacheWrite1h,
+        left.Output - right.Output);
+}
 
 public sealed record ModelPrice(
     decimal Input,
