@@ -10,6 +10,7 @@ public sealed record CachedProvider(
 public sealed class SnapshotCache(StoragePaths paths)
 {
     private static readonly TimeSpan MaxAge = TimeSpan.FromHours(12);
+    private static readonly TimeSpan MaxRetryWait = TimeSpan.FromHours(1);
 
     public IReadOnlyDictionary<ToolId, CachedProvider> Load(DateTimeOffset now)
     {
@@ -18,10 +19,12 @@ public sealed class SnapshotCache(StoragePaths paths)
 
         foreach (var (tool, entry) in stored)
         {
+            // Hits only count in a row, a passed retry time ends the series.
+            var limited = entry.RetryAt > now;
             var kept = new CachedProvider(
                 Usable(entry.Snapshot, now),
-                entry.RetryAt > now ? entry.RetryAt : null,
-                entry.RateLimitHits);
+                limited ? Earlier(entry.RetryAt!.Value, now + MaxRetryWait) : null,
+                limited ? entry.RateLimitHits : 0);
 
             if (kept.Snapshot is not null || kept.RateLimitHits > 0)
             {
@@ -33,6 +36,8 @@ public sealed class SnapshotCache(StoragePaths paths)
     }
 
     public void Save(IReadOnlyDictionary<ToolId, CachedProvider> entries) => JsonFile.Write(paths.Snapshots, entries);
+
+    private static DateTimeOffset Earlier(DateTimeOffset left, DateTimeOffset right) => left < right ? left : right;
 
     private static ProviderUsageSnapshot? Usable(ProviderUsageSnapshot? snapshot, DateTimeOffset now)
     {

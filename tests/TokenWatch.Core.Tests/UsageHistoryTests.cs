@@ -385,6 +385,19 @@ public sealed class UsageHistoryTests : IDisposable
     }
 
     [Fact]
+    public void Same_values_do_not_rewrite_the_files()
+    {
+        var history = History();
+        var reset = Now.AddHours(1);
+        history.Record(Plain(40, reset), Now);
+        File.Delete(_paths.Daily(ToolId.Claude));
+
+        history.Record(Plain(40, reset), Now.AddMinutes(2));
+
+        Assert.False(File.Exists(_paths.Daily(ToolId.Claude)));
+    }
+
+    [Fact]
     public void Flush_saves_what_the_minute_held_back()
     {
         var history = History();

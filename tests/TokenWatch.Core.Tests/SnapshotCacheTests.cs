@@ -125,18 +125,30 @@ public sealed class SnapshotCacheTests : IDisposable
     }
 
     [Fact]
-    public void Passed_retry_time_is_cleared_but_hits_stay()
+    public void Passed_retry_time_ends_the_rate_limit()
     {
         var cache = new SnapshotCache(_paths);
         cache.Save(new Dictionary<ToolId, CachedProvider>
         {
-            [ToolId.Claude] = new(null, Now.AddMinutes(-1), 2),
+            [ToolId.Claude] = new(Snapshot(Now.AddHours(-1), Meter("week")), Now.AddMinutes(-1), 2),
         });
 
         var loaded = cache.Load(Now)[ToolId.Claude];
 
         Assert.Null(loaded.RetryAt);
-        Assert.Equal(2, loaded.RateLimitHits);
+        Assert.Equal(0, loaded.RateLimitHits);
+    }
+
+    [Fact]
+    public void Retry_time_is_capped_at_one_hour()
+    {
+        var cache = new SnapshotCache(_paths);
+        cache.Save(new Dictionary<ToolId, CachedProvider>
+        {
+            [ToolId.Claude] = new(null, Now.AddDays(3), 1),
+        });
+
+        Assert.Equal(Now.AddHours(1), cache.Load(Now)[ToolId.Claude].RetryAt);
     }
 
     [Theory]

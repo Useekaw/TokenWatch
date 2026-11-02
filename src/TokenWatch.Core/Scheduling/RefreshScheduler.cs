@@ -57,9 +57,8 @@ public sealed class RefreshScheduler
 
             if (retryAt > now)
             {
-                var latest = now + MaxRetryAfter;
-                entry.RetryAt = retryAt < latest ? retryAt : latest;
-                entry.NextDue = entry.RetryAt.Value;
+                entry.RetryAt = retryAt;
+                entry.NextDue = retryAt.Value;
             }
         }
     }

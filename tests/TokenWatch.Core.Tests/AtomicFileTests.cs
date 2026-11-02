@@ -93,6 +93,24 @@ public sealed class AtomicFileTests : IDisposable
     }
 
     [Fact]
+    public void Temp_file_that_cannot_be_deleted_does_not_fail_the_write()
+    {
+        File.WriteAllText(Target, "alt");
+
+        AtomicFile.Write(
+            Target,
+            stream => WriteText(stream, "neu"),
+            (source, target) =>
+            {
+                // A non-empty directory under the temp name makes File.Delete throw.
+                File.Move(source, target, overwrite: true);
+                Directory.CreateDirectory(Path.Combine(source, "belegt"));
+            });
+
+        Assert.Equal("neu", File.ReadAllText(Target));
+    }
+
+    [Fact]
     public void Parallel_writes_to_one_file_stay_whole()
     {
         var payloads = Enumerable.Range(0, 8).Select(i => new string((char)('a' + i), 4096)).ToArray();

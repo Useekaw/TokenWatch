@@ -101,17 +101,13 @@ public sealed class UsageHistory
         {
             _days.Add(new DailyUsageEntry(date, used, 1, 0, meter.ResetAt, used) { MeterId = meter.Id });
             _days.RemoveAll(day => day.Date < date.AddDays(1 - DaysKept));
+            _dirty = true;
         }
-        else if (date == last.Date)
+        else if (date == last.Date && Updated(last, meter, used) is var updated && updated != last)
         {
-            _days[^1] = Updated(last, meter, used);
+            _days[^1] = updated;
+            _dirty = true;
         }
-        else
-        {
-            return;
-        }
-
-        _dirty = true;
     }
 
     private static DailyUsageEntry Updated(DailyUsageEntry day, ProviderMeter meter, double used)

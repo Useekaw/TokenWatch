@@ -30,8 +30,20 @@ public static class AtomicFile
             }
             finally
             {
-                File.Delete(temp);
+                DeleteLeftover(temp);
             }
+        }
+    }
+
+    private static void DeleteLeftover(string temp)
+    {
+        try
+        {
+            File.Delete(temp);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A leftover is overwritten next time and must not hide the real result.
         }
     }
 

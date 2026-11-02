@@ -511,15 +511,6 @@ public class RefreshSchedulerTests
     }
 
     [Fact]
-    public void Restored_retry_time_is_capped_at_one_hour()
-    {
-        var scheduler = Scheduler();
-        scheduler.Restore(ToolId.Codex, null, Now.AddDays(3), 1, Now);
-
-        Assert.Equal([ToolId.Codex], scheduler.Plan(Now.AddHours(1)).Due);
-    }
-
-    [Fact]
     public void Restored_hits_continue_the_backoff()
     {
         var scheduler = Scheduler();
