@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
+using Microsoft.Extensions.Logging;
 using TokenWatch.Core.Display;
+using TokenWatch.Core.Logging;
 using TokenWatch.Core.Models;
 using TokenWatch.Core.Parsing;
 
@@ -32,6 +34,7 @@ public sealed class ClaudeProvider(Language language = Language.German) : IUsage
         var credentials = ClaudeCredentials.Read(context);
         if (credentials is null)
         {
+            context.Log.LogDebug("Claude: no usable credentials file");
             return RefreshOutcome.NeedsCredential();
         }
 
@@ -40,6 +43,7 @@ public sealed class ClaudeProvider(Language language = Language.German) : IUsage
 
         if (credentials.IsExpired(now) || gate.IsBlocked(credentials.AccessToken, now))
         {
+            context.Log.LogDebug("Claude: token expired or blocked, no request sent");
             return RefreshOutcome.NeedsCredential(_text.SessionExpired);
         }
 
@@ -48,13 +52,15 @@ public sealed class ClaudeProvider(Language language = Language.German) : IUsage
         try
         {
             using var response = await context.Http.SendAsync(request, ct);
+            context.Log.LogDebug("Claude: HTTP {Status}", (int)response.StatusCode);
 
             switch (response.StatusCode)
             {
                 case HttpStatusCode.TooManyRequests:
-                    return RefreshOutcome.RateLimited(RetryAfter(response, now));
+                    return RefreshOutcome.RateLimited(HttpRetry.After(response, now));
 
                 case HttpStatusCode.Unauthorized:
+                    context.Log.LogWarning("Claude: token rejected, blocked for {Hours} h", BlockTime.TotalHours);
                     gate.Block(credentials.AccessToken, now, now + BlockTime);
                     return RefreshOutcome.NeedsCredential(_text.SessionExpired);
             }
@@ -72,6 +78,7 @@ public sealed class ClaudeProvider(Language language = Language.German) : IUsage
         catch (Exception exception) when (
             exception is HttpRequestException || (exception is OperationCanceledException && !ct.IsCancellationRequested))
         {
+            context.Log.LogWarning("Claude: request failed: {Error}", LogSafety.Describe(exception));
             return RefreshOutcome.Failed(_text.NetworkFailed);
         }
     }
@@ -83,13 +90,6 @@ public sealed class ClaudeProvider(Language language = Language.German) : IUsage
         request.Headers.Add(BetaHeader, BetaValue);
         request.Headers.UserAgent.Add(UserAgent);
         return request;
-    }
-
-    private static TimeSpan? RetryAfter(HttpResponseMessage response, DateTimeOffset now)
-    {
-        var header = response.Headers.RetryAfter;
-        var wait = header?.Delta ?? (header?.Date is { } date ? date - now : null);
-        return wait < TimeSpan.Zero ? TimeSpan.Zero : wait;
     }
 
     private static RefreshOutcome ToOutcome(

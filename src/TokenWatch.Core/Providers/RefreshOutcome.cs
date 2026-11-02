@@ -14,10 +14,14 @@ public sealed record RefreshOutcome
 
     public TimeSpan? RetryAfter { get; private init; }
 
+    public DateTimeOffset? AsOf { get; private init; }
+
     public static RefreshOutcome Changed(ProviderUsageSnapshot snapshot) =>
         new(RefreshOutcomeKind.Changed) { Snapshot = snapshot };
 
-    public static RefreshOutcome Unchanged() => new(RefreshOutcomeKind.Unchanged);
+    // AsOf: when the values were really read, for a provider that throttles its own reads.
+    public static RefreshOutcome Unchanged(DateTimeOffset? asOf = null) =>
+        new(RefreshOutcomeKind.Unchanged) { AsOf = asOf };
 
     public static RefreshOutcome Failed(string message) =>
         new(RefreshOutcomeKind.Failed) { Message = message };

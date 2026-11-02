@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using Microsoft.Extensions.Logging;
 using TokenWatch.Core.Display;
+using TokenWatch.Core.Logging;
 using TokenWatch.Core.Models;
 using TokenWatch.Core.Providers;
 using TokenWatch.Core.Storage;
@@ -17,6 +19,7 @@ public sealed class UsageCoordinator
     private readonly UiText _text;
     private readonly RefreshScheduler _scheduler;
     private readonly TimeProvider _clock;
+    private readonly ILogger _log;
     private readonly ConcurrentQueue<(ToolId Tool, RefreshOutcome Outcome)> _results = new();
     private readonly Dictionary<ToolId, Task> _calls = [];
     private readonly List<Task> _refreshes = [];
@@ -36,6 +39,7 @@ public sealed class UsageCoordinator
         _cache = cache;
         _text = UiText.For(language);
         _clock = context.Clock;
+        _log = context.Log;
         _scheduler = new RefreshScheduler(_providers.Select(provider => provider.Id));
 
         var now = _clock.GetUtcNow();
@@ -69,18 +73,29 @@ public sealed class UsageCoordinator
 
     public async Task RunAsync(CancellationToken ct)
     {
-        while (!ct.IsCancellationRequested)
-        {
-            // Rearm before looking at any work, so a wake from here on ends the sleep below.
-            var wake = RearmWake();
-            ApplyResults();
-            CheckConfiguration();
+        _log.LogInformation("Coordinator started with {Count} providers", _providers.Count);
 
-            var now = _clock.GetUtcNow();
-            StartDue(_scheduler.Plan(now).Due, ct);
-            await SleepAsync(_scheduler.Plan(now).Sleep, wake, ct);
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                // Rearm before looking at any work, so a wake from here on ends the sleep below.
+                var wake = RearmWake();
+                ApplyResults();
+                CheckConfiguration();
+
+                var now = _clock.GetUtcNow();
+                StartDue(_scheduler.Plan(now).Due, ct);
+                await SleepAsync(_scheduler.Plan(now).Sleep, wake, ct);
+            }
+        }
+        catch (Exception exception)
+        {
+            _log.LogCritical("Coordinator loop ended: {Error}", LogSafety.Describe(exception));
+            throw;
         }
 
+        _log.LogInformation("Coordinator stopped");
         await Task.WhenAll(_refreshes);
         ApplyResults();
     }
@@ -124,8 +139,9 @@ public sealed class UsageCoordinator
         {
             return provider.IsConfigured(_context);
         }
-        catch (Exception)
+        catch (Exception exception)
         {
+            _log.LogError("{Tool}: configuration check failed: {Error}", provider.Id, LogSafety.Describe(exception));
             return false;
         }
     }
@@ -154,6 +170,7 @@ public sealed class UsageCoordinator
         {
             if (_calls.TryGetValue(tool, out var call) && !call.IsCompleted)
             {
+                _log.LogWarning("{Tool}: previous refresh still running", tool);
                 Apply(tool, RefreshOutcome.Failed(_text.RefreshTimedOut));
                 continue;
             }
@@ -184,11 +201,13 @@ public sealed class UsageCoordinator
         catch (TimeoutException)
         {
             await limit.CancelAsync();
+            _log.LogWarning("{Tool}: refresh timed out after {Seconds} s", provider.Id, RefreshTimeout.TotalSeconds);
             outcome = RefreshOutcome.Failed(_text.RefreshTimedOut);
         }
         catch (Exception exception)
         {
             // Only the type: a provider's message could carry a token.
+            _log.LogError("{Tool}: refresh crashed: {Error}", provider.Id, LogSafety.Describe(exception));
             outcome = RefreshOutcome.Failed(_text.RefreshCrashed(exception.GetType().Name));
         }
 
@@ -208,6 +227,7 @@ public sealed class UsageCoordinator
     {
         var now = _clock.GetUtcNow();
         var nextDue = _scheduler.Record(tool, outcome, now);
+        _log.Log(LevelOf(outcome.Kind), "{Tool}: refresh ended {Outcome}, next at {NextDue:O}", tool, outcome.Kind, nextDue);
         var state = _states[tool];
 
         _states = _states.SetItem(tool, outcome.Kind switch
@@ -224,7 +244,7 @@ public sealed class UsageCoordinator
             {
                 LastOutcome = outcome.Kind,
                 Message = null,
-                LastUpdated = now,
+                LastUpdated = outcome.AsOf ?? now,
                 RetryAt = null,
             },
             RefreshOutcomeKind.RateLimited => state with
@@ -281,12 +301,16 @@ public sealed class UsageCoordinator
             {
                 handler(_states);
             }
-            catch (Exception)
+            catch (Exception exception)
             {
                 // A broken subscriber must not stop polling or the other subscribers.
+                _log.LogError("Update subscriber failed: {Error}", LogSafety.Describe(exception));
             }
         }
     }
+
+    private static LogLevel LevelOf(RefreshOutcomeKind kind) =>
+        kind is RefreshOutcomeKind.Changed or RefreshOutcomeKind.Unchanged ? LogLevel.Information : LogLevel.Warning;
 
     private async Task SleepAsync(TimeSpan sleep, TaskCompletionSource wake, CancellationToken ct)
     {

@@ -10,6 +10,8 @@ public sealed record StoragePaths(string Root)
 
     public string ClaudeParseCache => Path.Combine(Root, "parsecache-claude.json");
 
+    public string LogFile => Path.Combine(Root, "logs", "tokenwatch.log");
+
     public string History(ToolId tool) => Path.Combine(Root, $"history-{Name(tool)}.json");
 
     public string Daily(ToolId tool) => Path.Combine(Root, $"daily-{Name(tool)}.json");
