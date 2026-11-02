@@ -1,0 +1,105 @@
+using System.Text;
+using TokenWatch.Core.Storage;
+
+namespace TokenWatch.Core.Tests;
+
+public sealed class AtomicFileTests : IDisposable
+{
+    private readonly string _directory = Directory.CreateTempSubdirectory("tokenwatch-").FullName;
+
+    private string Target => Path.Combine(_directory, "data.json");
+
+    public void Dispose() => Directory.Delete(_directory, recursive: true);
+
+    private static void WriteText(Stream stream, string text) => stream.Write(Encoding.UTF8.GetBytes(text));
+
+    [Fact]
+    public void Writes_new_file_without_leftovers()
+    {
+        AtomicFile.Write(Target, stream => WriteText(stream, "neu"));
+
+        Assert.Equal("neu", File.ReadAllText(Target));
+        Assert.False(File.Exists(Target + ".tmp"));
+    }
+
+    [Fact]
+    public void Creates_missing_directory()
+    {
+        var nested = Path.Combine(_directory, "a", "b", "data.json");
+
+        AtomicFile.Write(nested, stream => WriteText(stream, "neu"));
+
+        Assert.True(File.Exists(nested));
+    }
+
+    [Fact]
+    public void Replaces_existing_file()
+    {
+        File.WriteAllText(Target, "alt");
+
+        AtomicFile.Write(Target, stream => WriteText(stream, "neu"));
+
+        Assert.Equal("neu", File.ReadAllText(Target));
+    }
+
+    [Fact]
+    public void Aborted_write_keeps_the_old_file()
+    {
+        File.WriteAllText(Target, "alt");
+
+        Assert.Throws<InvalidOperationException>(() => AtomicFile.Write(Target, stream =>
+        {
+            WriteText(stream, "halb");
+            throw new InvalidOperationException();
+        }));
+
+        Assert.Equal("alt", File.ReadAllText(Target));
+        Assert.False(File.Exists(Target + ".tmp"));
+    }
+
+    [Fact]
+    public void Failed_move_keeps_the_old_file()
+    {
+        File.WriteAllText(Target, "alt");
+
+        Assert.Throws<IOException>(() => AtomicFile.Write(
+            Target,
+            stream => WriteText(stream, "neu"),
+            (_, _) => throw new IOException()));
+
+        Assert.Equal("alt", File.ReadAllText(Target));
+        Assert.False(File.Exists(Target + ".tmp"));
+    }
+
+    [Theory]
+    [InlineData(typeof(IOException))]
+    [InlineData(typeof(UnauthorizedAccessException))]
+    public void Move_is_retried_on_a_short_lock(Type failure)
+    {
+        var attempts = 0;
+
+        AtomicFile.Write(Target, stream => WriteText(stream, "neu"), (source, target) =>
+        {
+            if (++attempts == 1)
+            {
+                throw (Exception)Activator.CreateInstance(failure)!;
+            }
+
+            File.Move(source, target, overwrite: true);
+        });
+
+        Assert.Equal(2, attempts);
+        Assert.Equal("neu", File.ReadAllText(Target));
+    }
+
+    [Fact]
+    public void Parallel_writes_to_one_file_stay_whole()
+    {
+        var payloads = Enumerable.Range(0, 8).Select(i => new string((char)('a' + i), 4096)).ToArray();
+
+        Parallel.ForEach(payloads, payload => AtomicFile.Write(Target, stream => WriteText(stream, payload)));
+
+        Assert.Contains(File.ReadAllText(Target), payloads);
+        Assert.False(File.Exists(Target + ".tmp"));
+    }
+}

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace TokenWatch.Core.Models;
 
 public enum ToolId
@@ -35,6 +37,7 @@ public sealed record ProviderMeter(string Id, string Label, MeterKind Kind)
     public bool Regenerates { get; init; }
     public bool ContinuesPastLimit { get; init; }
 
+    [JsonIgnore]
     public double? UsedPercent
     {
         get
@@ -58,7 +61,14 @@ public sealed record ProviderUsageSnapshot(
     string? Plan,
     IReadOnlyList<ProviderMeter> Meters,
     DateTimeOffset RefreshedAt,
-    string? TrayMeterId);
+    string? TrayMeterId)
+{
+    public bool HasSameValues(ProviderUsageSnapshot? other) =>
+        other is not null
+        && Plan == other.Plan
+        && TrayMeterId == other.TrayMeterId
+        && Meters.SequenceEqual(other.Meters);
+}
 
 public sealed record ProviderState(
     ToolId Id,
