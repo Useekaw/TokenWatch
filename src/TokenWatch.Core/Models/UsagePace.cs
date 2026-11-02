@@ -64,7 +64,8 @@ public static class PaceCalculator
             return null;
         }
 
-        return TimeSpan.FromSeconds((100 - used) / (used / elapsed.TotalSeconds));
+        var seconds = (100 - used) / (used / elapsed.TotalSeconds);
+        return seconds < TimeSpan.MaxValue.TotalSeconds ? TimeSpan.FromSeconds(seconds) : null;
     }
 }
 
@@ -78,6 +79,7 @@ public enum PaceDirection
 public sealed record PaceDelta(PaceDirection Direction, double Points)
 {
     private const double MinPoints = 1;
+    private const int PointDigits = 9;
 
     public static PaceDelta From(UsagePace? pace)
     {
@@ -87,7 +89,8 @@ public sealed record PaceDelta(PaceDirection Direction, double Points)
         }
 
         var over = -pace.BelowPace;
-        var points = Math.Abs(over);
+        // Elapsed percent comes from a division, so exactly one point can land just below 1.
+        var points = Math.Round(Math.Abs(over), PointDigits);
         if (points < MinPoints)
         {
             return new PaceDelta(PaceDirection.None, points);

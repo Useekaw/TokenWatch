@@ -156,6 +156,10 @@ public class PaceCalculatorTests
         Assert.NotNull(Calculate(99.9, 50).BurnRateEta);
 
     [Fact]
+    public void No_burn_eta_when_it_exceeds_time_span() =>
+        Assert.Null(Calculate(1e-12, 50).BurnRateEta);
+
+    [Fact]
     public void Burn_eta_exists_below_forecast_limit()
     {
         var pace = Calculate(1, 50);

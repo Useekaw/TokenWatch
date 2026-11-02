@@ -221,6 +221,14 @@ public class UsageDisplayTests
     }
 
     [Fact]
+    public void Count_meter_at_limit_keeps_its_value()
+    {
+        var meter = new ProviderMeter("c", "C", MeterKind.Count) { Used = 300, Limit = 300, ResetAt = Now.AddHours(2) };
+
+        Assert.Equal("300 / 300", UsageDisplay.Describe(meter, De, Now).Value);
+    }
+
+    [Fact]
     public void At_limit_without_future_reset_shows_percent()
     {
         var noReset = new ProviderMeter("p", "P", MeterKind.Percent) { Used = 100 };

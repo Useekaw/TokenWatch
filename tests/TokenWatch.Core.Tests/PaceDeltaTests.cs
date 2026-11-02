@@ -34,6 +34,15 @@ public class PaceDeltaTests
     }
 
     [Fact]
+    public void One_point_survives_rounding_of_elapsed_time()
+    {
+        var now = new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero);
+        var pace = PaceCalculator.Calculate(8, now.AddMinutes(93), TimeSpan.FromMinutes(100), now);
+
+        Assert.Equal(PaceDirection.Over, PaceDelta.From(pace).Direction);
+    }
+
+    [Fact]
     public void One_point_under_pace_points_down()
     {
         var delta = PaceDelta.From(Pace(49, 50));
