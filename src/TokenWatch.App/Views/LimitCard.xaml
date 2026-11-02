@@ -1,0 +1,32 @@
+<UserControl x:Class="TokenWatch.App.Views.LimitCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Margin="0,0,0,12">
+    <Border Background="{DynamicResource CardFill}"
+            BorderBrush="{DynamicResource CardStroke}"
+            BorderThickness="1"
+            CornerRadius="14"
+            Padding="11,10">
+        <StackPanel>
+            <Grid Margin="0,0,0,6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Ellipse x:Name="Icon" Width="13" Height="13" Margin="0,0,5,0" VerticalAlignment="Center" />
+                <TextBlock x:Name="Title" Grid.Column="1" Style="{StaticResource BaseText}" VerticalAlignment="Center" />
+                <TextBlock x:Name="Value" Grid.Column="2" Style="{StaticResource BaseText}" VerticalAlignment="Center" FontWeight="SemiBold" />
+                <TextBlock x:Name="Delta" Grid.Column="3" Style="{StaticResource SmallText}" VerticalAlignment="Center" Margin="6,0,0,0" />
+            </Grid>
+            <Grid x:Name="Bar" Height="6" Margin="0,0,0,6" SizeChanged="OnBarSized">
+                <Border Background="{DynamicResource Track}" CornerRadius="3" />
+                <Border x:Name="Fill" CornerRadius="3" HorizontalAlignment="Left" />
+                <Border x:Name="PaceMark" Width="1.5" HorizontalAlignment="Left" Background="{DynamicResource PrimaryText}" />
+            </Grid>
+            <TextBlock x:Name="ResetLine" Style="{StaticResource SmallText}" />
+            <TextBlock x:Name="ForecastLine" Style="{StaticResource SmallText}" Foreground="{DynamicResource Accent}" />
+        </StackPanel>
+    </Border>
+</UserControl>
