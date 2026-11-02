@@ -167,7 +167,7 @@ public static class ClaudeUsagePayload
             ? NearestMinute(time)
             : null;
 
-    private static DateTimeOffset NearestMinute(DateTimeOffset time)
+    internal static DateTimeOffset NearestMinute(DateTimeOffset time)
     {
         var halfUp = time.AddSeconds(30);
         return halfUp.AddTicks(-(halfUp.Ticks % TimeSpan.TicksPerMinute));
