@@ -4,6 +4,8 @@ namespace TokenWatch.Core.Storage;
 
 public sealed record StoragePaths(string Root)
 {
+    public string Settings => Path.Combine(Root, "settings.json");
+
     public string Snapshots => Path.Combine(Root, "snapshots.json");
 
     public string ClaudeTokenGate => Path.Combine(Root, "claude-token-gate.json");
@@ -11,6 +13,9 @@ public sealed record StoragePaths(string Root)
     public string ClaudeParseCache => Path.Combine(Root, "parsecache-claude.json");
 
     public string LogFile => Path.Combine(Root, "logs", "tokenwatch.log");
+
+    // Sample values must never reach the real snapshots or history.
+    public StoragePaths ForFake() => new(Path.Combine(Root, "fake"));
 
     public string History(ToolId tool) => Path.Combine(Root, $"history-{Name(tool)}.json");
 
