@@ -6,4 +6,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Pricing\pricing.json" LogicalName="TokenWatch.Core.pricing.json" />
+  </ItemGroup>
+
 </Project>
