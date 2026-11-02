@@ -78,7 +78,7 @@ public sealed class CodexProvider(
         // A rejected token stays rejected until the sign-in files change, no need to ask again each minute.
         if (_gate.Replay(home, CodexHome.Fingerprint(home), now) is { Refusal.Kind: RefreshOutcomeKind.NeedsCredential } replay)
         {
-            context.Log.LogDebug("Codex: token known as rejected since {At:O}, no request sent", replay.At);
+            context.Log.LogWarning("Codex: sign-in refused since {At:O}, no request sent", replay.At);
             return replay.Refusal;
         }
 
@@ -136,7 +136,10 @@ public sealed class CodexProvider(
 
         if (_gate.Replay(home, fingerprint, now) is { } replay)
         {
-            context.Log.LogDebug("Codex: read throttled, repeating result from {At:O}", replay.At);
+            context.Log.Log(
+                replay.Refusal is { Kind: RefreshOutcomeKind.NeedsCredential } ? LogLevel.Warning : LogLevel.Debug,
+                "Codex: read throttled, repeating result from {At:O}",
+                replay.At);
             return replay.Refusal ?? ToOutcome(replay.Snapshot!, previous, replay.At);
         }
 

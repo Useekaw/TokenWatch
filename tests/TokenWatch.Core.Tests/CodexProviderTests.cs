@@ -359,6 +359,19 @@ public sealed class CodexProviderTests : IDisposable
     }
 
     [Fact]
+    public async Task Held_sign_out_logs_a_warning()
+    {
+        WriteSecureStore();
+        _appServer.Answer = new CodexRpcReading(null, null, true);
+        await Refresh();
+        _clock.Advance(TimeSpan.FromMinutes(5));
+
+        await Refresh();
+
+        Assert.Contains(_log.Entries, entry => entry.Level == LogLevel.Warning && entry.Text.Contains("read throttled"));
+    }
+
+    [Fact]
     public async Task Sign_out_in_keyring_mode_holds_only_15_minutes()
     {
         File.WriteAllText(Path.Combine(Home, "config.toml"), "cli_auth_credentials_store = \"keyring\"\n");
