@@ -78,3 +78,17 @@ public sealed record ProviderState(
     DateTimeOffset? LastUpdated,
     DateTimeOffset? RetryAt,
     bool IsConfigured);
+
+public sealed record DailyUsageEntry(
+    DateOnly Date,
+    double PeakPercent,
+    int SessionCount,
+    double CompletedUsage,
+    DateTimeOffset? WindowResetAt,
+    double LastPercent)
+{
+    public string? MeterId { get; init; }
+
+    [JsonIgnore]
+    public double TotalUsage => CompletedUsage + PeakPercent;
+}

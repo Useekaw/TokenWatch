@@ -1,0 +1,157 @@
+using TokenWatch.Core.Display;
+using TokenWatch.Core.Models;
+
+namespace TokenWatch.Core.Storage;
+
+public sealed record RatePoint(DateTimeOffset At, double Deviation);
+
+public sealed class UsageHistory
+{
+    private const int MaxRatePoints = 2500;
+    private const int DaysKept = 182;
+    private const double MinLastForDrop = 5;
+    private const double MinDrop = 5;
+    private static readonly TimeSpan MinRateSpacing = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan RateSpan = TimeSpan.FromHours(5);
+    private static readonly TimeSpan SaveSpacing = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan WindowShift = TimeSpan.FromMinutes(10);
+
+    private readonly string _ratePath;
+    private readonly string _dailyPath;
+    private readonly TimeZoneInfo _timeZone;
+    private readonly List<RatePoint> _ratePoints;
+    private readonly List<DailyUsageEntry> _days;
+    private DateTimeOffset? _lastSave;
+    private bool _dirty;
+
+    public UsageHistory(ToolId tool, StoragePaths paths, TimeZoneInfo timeZone)
+    {
+        _ratePath = paths.History(tool);
+        _dailyPath = paths.Daily(tool);
+        _timeZone = timeZone;
+        _ratePoints = JsonFile.Read<List<RatePoint>>(_ratePath) ?? [];
+        _days = JsonFile.Read<List<DailyUsageEntry>>(_dailyPath) ?? [];
+    }
+
+    public IReadOnlyList<RatePoint> RatePoints => _ratePoints;
+
+    public IReadOnlyList<DailyUsageEntry> Days => _days;
+
+    public void Record(ProviderState state, DateTimeOffset now, string? trayMeterOverride = null)
+    {
+        // Other outcomes keep an old value while the window moves on, which would fake a deviation.
+        if (state.LastOutcome is not (RefreshOutcomeKind.Changed or RefreshOutcomeKind.Unchanged))
+        {
+            return;
+        }
+
+        if (UsageDisplay.SelectTrayMeter(state.Snapshot, trayMeterOverride) is not { } meter
+            || meter.UsedPercent is not { } used)
+        {
+            return;
+        }
+
+        RecordRate(meter, used, now);
+        RecordDay(meter, used, now);
+
+        if (_dirty && !(now - _lastSave < SaveSpacing))
+        {
+            _lastSave = now;
+            Save();
+        }
+    }
+
+    public void Flush()
+    {
+        if (_dirty)
+        {
+            Save();
+        }
+    }
+
+    private void RecordRate(ProviderMeter meter, double used, DateTimeOffset now)
+    {
+        if (PaceCalculator.Calculate(used, meter.ResetAt, meter.WindowLength, now) is not { } pace)
+        {
+            return;
+        }
+
+        if (_ratePoints.Count > 0 && now - _ratePoints[^1].At < MinRateSpacing)
+        {
+            return;
+        }
+
+        _ratePoints.Add(new RatePoint(now, -pace.BelowPace));
+        _ratePoints.RemoveAll(point => now - point.At > RateSpan);
+
+        if (_ratePoints.Count > MaxRatePoints)
+        {
+            _ratePoints.RemoveRange(0, _ratePoints.Count - MaxRatePoints);
+        }
+
+        _dirty = true;
+    }
+
+    private void RecordDay(ProviderMeter meter, double used, DateTimeOffset now)
+    {
+        var date = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, _timeZone).DateTime);
+        var last = _days.Count > 0 ? _days[^1] : null;
+
+        if (last is null || date > last.Date)
+        {
+            _days.Add(new DailyUsageEntry(date, used, 1, 0, meter.ResetAt, used) { MeterId = meter.Id });
+            _days.RemoveAll(day => day.Date < date.AddDays(1 - DaysKept));
+        }
+        else if (date == last.Date)
+        {
+            _days[^1] = Updated(last, meter, used);
+        }
+        else
+        {
+            return;
+        }
+
+        _dirty = true;
+    }
+
+    private static DailyUsageEntry Updated(DailyUsageEntry day, ProviderMeter meter, double used)
+    {
+        var current = day with { WindowResetAt = meter.ResetAt, LastPercent = used, MeterId = meter.Id };
+
+        if (day.MeterId == meter.Id && IsNewWindow(day, meter.ResetAt, used))
+        {
+            return current with
+            {
+                CompletedUsage = day.CompletedUsage + day.PeakPercent,
+                PeakPercent = used,
+                SessionCount = day.SessionCount + 1,
+            };
+        }
+
+        return current with { PeakPercent = Math.Max(day.PeakPercent, used) };
+    }
+
+    private static bool IsNewWindow(DailyUsageEntry day, DateTimeOffset? resetAt, double used)
+    {
+        if (day.WindowResetAt is { } previous && resetAt is { } current)
+        {
+            return current - previous > WindowShift;
+        }
+
+        return day.LastPercent >= MinLastForDrop && day.LastPercent - used > MinDrop;
+    }
+
+    private void Save()
+    {
+        try
+        {
+            JsonFile.Write(_ratePath, _ratePoints);
+            JsonFile.Write(_dailyPath, _days);
+            _dirty = false;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Stays dirty, so the next save or the flush on exit tries again.
+        }
+    }
+}
