@@ -41,11 +41,21 @@ public partial class PopoverWindow : Window
     private readonly TokenUsageTable _tokens;
     private readonly Dictionary<ToolId, RadioButton> _tabs = [];
     private readonly ForegroundWatcher _foreground;
+
+    // Kept across renders: a new card knows its width only after a layout pass and would show an empty plot for a frame.
+    private readonly UsageRateCard _rate = new();
+    private readonly DailyUsageCard _daily = new();
+    private readonly TokenUsageCard _tokenCard = new();
     private IReadOnlyDictionary<ToolId, ProviderState> _states = new Dictionary<ToolId, ProviderState>();
     private AppSettings _settings;
     private ToolId? _selected;
     private string? _tokenModel;
     private ScreenPoint? _anchor;
+    private ScreenPoint _placedAt;
+    private ScreenArea _work;
+    private bool _upward;
+    private ScreenPoint? _dragFrom;
+    private ScreenPoint? _dragStart;
     private bool _quitting;
 
     public PopoverWindow(
@@ -75,6 +85,20 @@ public partial class PopoverWindow : Window
         UpdatePinToolTip();
         Settings.ToolTip = _text.Settings;
         Version.Text = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3);
+
+        _daily.ModeClicked += () => ChangeDaily(_settings with
+        {
+            DailyChartMode = _settings.DailyChartMode == DailyChartMode.Trend ? DailyChartMode.Grid : DailyChartMode.Trend,
+        });
+        _daily.RangeClicked += () => ChangeDaily(_settings with
+        {
+            DailyChartDays = DailyUsageChart.NextRange(_settings.DailyChartDays),
+        });
+        _tokenCard.ModelClicked += model =>
+        {
+            _tokenModel = _tokenModel == model ? null : model;
+            Render();
+        };
 
         // Off the UI thread's hook call stack: the event can arrive while a click is being handled.
         _foreground = new ForegroundWatcher(hwnd => Dispatcher.BeginInvoke(() => OnForeground(hwnd)));
@@ -123,8 +147,8 @@ public partial class PopoverWindow : Window
         _anchor = anchor;
         Scroller.ScrollToTop();
         Render();
+        Place();
         Show();
-        Reposition();
         Activate();
         NativeMethods.SetForegroundWindow(new WindowInteropHelper(this).Handle);
         _opened();
@@ -240,39 +264,23 @@ public partial class PopoverWindow : Window
 
         if (_charts.History.TryGetValue(tool, out var history))
         {
-            var rate = new UsageRateCard();
-            rate.Show(UsageRateChart.Describe(history.RatePoints, now), _chartText, _format);
-            Body.Children.Add(rate);
+            _rate.Show(UsageRateChart.Describe(history.RatePoints, now), _chartText, _format);
+            Body.Children.Add(_rate);
 
-            var daily = new DailyUsageCard();
-            daily.Show(
+            _daily.Show(
                 history.Days,
                 today,
                 _settings.DailyChartMode,
                 DailyUsageChart.NormalizeRange(_settings.DailyChartDays),
                 _chartText,
                 _format);
-            daily.ModeClicked += () => ChangeDaily(_settings with
-            {
-                DailyChartMode = _settings.DailyChartMode == DailyChartMode.Trend ? DailyChartMode.Grid : DailyChartMode.Trend,
-            });
-            daily.RangeClicked += () => ChangeDaily(_settings with
-            {
-                DailyChartDays = DailyUsageChart.NextRange(_settings.DailyChartDays),
-            });
-            Body.Children.Add(daily);
+            Body.Children.Add(_daily);
         }
 
         if (tool == ToolId.Claude)
         {
-            var tokens = new TokenUsageCard();
-            tokens.Show(_tokens.Describe(_charts.ClaudeTokens(), today, _tokenModel), _chartText);
-            tokens.ModelClicked += model =>
-            {
-                _tokenModel = _tokenModel == model ? null : model;
-                Render();
-            };
-            Body.Children.Add(tokens);
+            _tokenCard.Show(_tokens.Describe(_charts.ClaudeTokens(), today, _tokenModel), _chartText);
+            Body.Children.Add(_tokenCard);
         }
     }
 
@@ -296,19 +304,52 @@ public partial class PopoverWindow : Window
         return row;
     }
 
-    private void Reposition()
+    // The window spans the work area and keeps its size while open. Resizing a layered window
+    // shows the old content at the new position for a frame, which flickered on every tab change.
+    // The panel sits at its fixed edge instead and grows away from it within the same frame.
+    private void Place()
     {
-        var anchor = _anchor ?? PinnedPoint() ?? PopoverPlacement.CornerAnchor(ScreenInfo.WorkAreaAt(ScreenInfo.Cursor()));
-        var work = ScreenInfo.WorkAreaAt(anchor);
-        MaxHeight = PopoverPlacement.MaxHeight(work) + 2 * ShadowMargin;
+        _placedAt = _anchor ?? PinnedPoint() ?? PopoverPlacement.CornerAnchor(ScreenInfo.WorkAreaAt(ScreenInfo.Cursor()));
+        _work = ScreenInfo.WorkAreaAt(_placedAt);
+        _upward = Pinned || PopoverPlacement.OpensUpward(_placedAt, _work);
 
-        var height = ActualHeight - 2 * ShadowMargin;
+        var maxHeight = PopoverPlacement.MaxHeight(_work);
+        Top = _work.Top + PopoverPlacement.Margin - ShadowMargin;
+        Height = maxHeight + 2 * ShadowMargin;
+        Panel.MaxHeight = maxHeight;
+        Panel.VerticalAlignment = _upward ? VerticalAlignment.Bottom : VerticalAlignment.Top;
+        Align();
+    }
+
+    // Moves only the panel inside the window. With the current height this changes nothing,
+    // except for a pinned panel that has grown past the top of the work area.
+    private void Align()
+    {
+        var height = Panel.ActualHeight;
         var position = Pinned && _settings.PopoverLeft is { } left && _settings.PopoverBottom is { } bottom
-            ? PopoverPlacement.Pinned(left, bottom, PanelWidth, height, work)
-            : PopoverPlacement.Anchored(anchor, PanelWidth, height, work);
+            ? PopoverPlacement.Pinned(left, bottom, PanelWidth, height, _work)
+            : PopoverPlacement.Anchored(_placedAt, PanelWidth, height, _work);
 
-        Left = position.X - ShadowMargin;
-        Top = position.Y - ShadowMargin;
+        var edge = _upward ? Top + Height - (position.Y + height) : position.Y - Top;
+        if (edge < 0)
+        {
+            // Dragged so far that the panel left the window.
+            Place();
+            return;
+        }
+
+        var margin = _upward
+            ? new Thickness(ShadowMargin, ShadowMargin, ShadowMargin, edge)
+            : new Thickness(ShadowMargin, edge, ShadowMargin, ShadowMargin);
+        if (Panel.Margin != margin)
+        {
+            Panel.Margin = margin;
+        }
+
+        if (Left != position.X - ShadowMargin)
+        {
+            Left = position.X - ShadowMargin;
+        }
     }
 
     private ScreenPoint? PinnedPoint() =>
@@ -316,23 +357,57 @@ public partial class PopoverWindow : Window
             ? new ScreenPoint(left, bottom - 1)
             : null;
 
-    private void OnSizeChanged(object sender, SizeChangedEventArgs e)
+    private void OnPanelSized(object sender, SizeChangedEventArgs e)
     {
         if (IsVisible)
         {
-            Reposition();
+            Align();
         }
     }
 
+    // Moves the panel, not the window: the window already spans the work area,
+    // and DragMove would not let its top edge leave the screen.
     private void OnDragArea(object sender, MouseButtonEventArgs e)
     {
-        if (!Pinned)
+        if (!Pinned || sender is not UIElement area)
         {
             return;
         }
 
-        DragMove();
         SavePosition();
+        _dragFrom = ScreenInfo.Cursor();
+        _dragStart = new ScreenPoint(_settings.PopoverLeft ?? 0, _settings.PopoverBottom ?? 0);
+        area.CaptureMouse();
+    }
+
+    private void OnDragMove(object sender, MouseEventArgs e)
+    {
+        if (_dragFrom is not { } from || _dragStart is not { } start)
+        {
+            return;
+        }
+
+        var cursor = ScreenInfo.Cursor();
+        var height = Panel.ActualHeight;
+        var position = PopoverPlacement.Pinned(
+            start.X + cursor.X - from.X, start.Y + cursor.Y - from.Y, PanelWidth, height, _work);
+
+        // Kept in memory while dragging, saved once on release.
+        _settings = _settings with { PopoverLeft = position.X, PopoverBottom = position.Y + height };
+        Align();
+    }
+
+    private void OnDragEnd(object sender, MouseButtonEventArgs e)
+    {
+        if (_dragFrom is null || sender is not UIElement area)
+        {
+            return;
+        }
+
+        _dragFrom = null;
+        _dragStart = null;
+        area.ReleaseMouseCapture();
+        Save(_settings);
     }
 
     private void OnPinClicked(object sender, RoutedEventArgs e)
@@ -347,7 +422,7 @@ public partial class PopoverWindow : Window
     {
         PopoverPinned = Pinned,
         PopoverLeft = Left + ShadowMargin,
-        PopoverBottom = Top + ActualHeight - ShadowMargin,
+        PopoverBottom = Top + Panel.TranslatePoint(new Point(0, Panel.ActualHeight), this).Y,
     });
 
     private void Save(AppSettings settings)

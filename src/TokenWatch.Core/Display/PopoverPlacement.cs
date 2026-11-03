@@ -18,10 +18,13 @@ public static class PopoverPlacement
     public static ScreenPoint CornerAnchor(ScreenArea workArea) =>
         new(workArea.Right - Margin, workArea.Bottom - Margin);
 
+    // An anchor in the lower half keeps the bottom edge fixed, so the popover grows upward.
+    public static bool OpensUpward(ScreenPoint anchor, ScreenArea workArea) =>
+        anchor.Y >= workArea.Top + workArea.Height / 2;
+
     public static ScreenPoint Anchored(ScreenPoint anchor, double width, double height, ScreenArea workArea)
     {
-        var inLowerHalf = anchor.Y >= workArea.Top + workArea.Height / 2;
-        var top = inLowerHalf ? workArea.Bottom - Margin - height : workArea.Top + Margin;
+        var top = OpensUpward(anchor, workArea) ? workArea.Bottom - Margin - height : workArea.Top + Margin;
 
         return new ScreenPoint(
             ClampLeft(anchor.X - width / 2, width, workArea),

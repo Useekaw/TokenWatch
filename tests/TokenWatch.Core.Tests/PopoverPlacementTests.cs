@@ -45,6 +45,26 @@ public class PopoverPlacementTests
     }
 
     [Fact]
+    public void Anchor_in_the_lower_half_opens_upward() =>
+        Assert.True(PopoverPlacement.OpensUpward(new ScreenPoint(1000, 900), Work));
+
+    [Fact]
+    public void Anchor_in_the_upper_half_opens_downward() =>
+        Assert.False(PopoverPlacement.OpensUpward(new ScreenPoint(1000, 100), Work));
+
+    [Fact]
+    public void Anchor_exactly_in_the_middle_opens_upward() =>
+        Assert.True(PopoverPlacement.OpensUpward(new ScreenPoint(1000, 516), Work));
+
+    [Fact]
+    public void Anchor_just_above_the_middle_opens_downward() =>
+        Assert.False(PopoverPlacement.OpensUpward(new ScreenPoint(1000, 515.9), Work));
+
+    [Fact]
+    public void Direction_is_relative_to_the_work_area() =>
+        Assert.False(PopoverPlacement.OpensUpward(new ScreenPoint(2400, -100), new ScreenArea(1920, -500, 1000, 1000)));
+
+    [Fact]
     public void Too_tall_content_starts_at_the_top_margin() =>
         Assert.Equal(8, PopoverPlacement.Anchored(new ScreenPoint(1000, 900), 300, 2000, Work).Y);
 

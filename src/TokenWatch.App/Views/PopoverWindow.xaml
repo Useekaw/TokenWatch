@@ -3,17 +3,18 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="TokenWatch"
         Width="348"
-        SizeToContent="Height"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
         Topmost="True"
-        WindowStartupLocation="Manual"
-        SizeChanged="OnSizeChanged">
-    <!-- The window is 24 larger on each side, this is where the shadow draws. -->
-    <Border Margin="24"
+        WindowStartupLocation="Manual">
+    <!-- The window is 24 larger on each side, this is where the shadow draws.
+         It spans the work area, the panel sits at its fixed edge, see Place. -->
+    <Border x:Name="Panel"
+            Margin="24"
+            SizeChanged="OnPanelSized"
             Background="{DynamicResource PopoverBackground}"
             BorderBrush="{DynamicResource PopoverStroke}"
             BorderThickness="1"
@@ -24,7 +25,7 @@
         </Border.Effect>
         <DockPanel>
             <UniformGrid x:Name="Tabs" DockPanel.Dock="Bottom" Rows="1" Margin="0,6,0,0" />
-            <Grid DockPanel.Dock="Bottom" Margin="4,6,0,0" Background="Transparent" MouseLeftButtonDown="OnDragArea">
+            <Grid DockPanel.Dock="Bottom" Margin="4,6,0,0" Background="Transparent" MouseLeftButtonDown="OnDragArea" MouseMove="OnDragMove" MouseLeftButtonUp="OnDragEnd">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
