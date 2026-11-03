@@ -12,6 +12,23 @@ internal static partial class NativeMethods
     public const uint WinEventOutOfContext = 0x0000;
     public const uint MonitorDefaultToNearest = 2;
     public const int LogPixelsX = 88;
+    public const int MdtEffectiveDpi = 0;
+    public const int GwlStyle = -16;
+    public const int GwlExStyle = -20;
+    public const long WsPopup = 0x80000000;
+    public const long WsChild = 0x40000000;
+    public const long WsClipSiblings = 0x04000000;
+    public const long WsExTopmost = 0x00000008;
+    public const long WsExToolWindow = 0x00000080;
+    public const long WsExNoActivate = 0x08000000;
+    public const uint SwpNoSize = 0x0001;
+    public const uint SwpNoMove = 0x0002;
+    public const uint SwpNoZOrder = 0x0004;
+    public const uint SwpNoActivate = 0x0010;
+    public const uint SwpFrameChanged = 0x0020;
+    public const uint SwpShowWindow = 0x0040;
+    public const int WmMouseActivate = 0x0021;
+    public const int MaNoActivate = 3;
 
     public delegate void WinEventDelegate(
         nint hook, uint eventType, nint hwnd, int idObject, int idChild, uint thread, uint time);
@@ -92,6 +109,42 @@ internal static partial class NativeMethods
 
     [LibraryImport("user32.dll")]
     public static partial uint GetDpiForSystem();
+
+    [LibraryImport("user32.dll")]
+    public static partial uint GetDpiForWindow(nint hwnd);
+
+    [LibraryImport("shcore.dll")]
+    public static partial int GetDpiForMonitor(nint monitor, int type, out uint dpiX, out uint dpiY);
+
+    [LibraryImport("user32.dll", EntryPoint = "FindWindowW", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial nint FindWindow(string className, string? windowName);
+
+    [LibraryImport("user32.dll", EntryPoint = "FindWindowExW", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial nint FindWindowEx(nint parent, nint after, string className, string? windowName);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetWindowRect(nint hwnd, out Rect rect);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool IsWindow(nint hwnd);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    public static partial nint SetParent(nint child, nint parent);
+
+    [LibraryImport("user32.dll")]
+    public static partial nint GetParent(nint hwnd);
+
+    [LibraryImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    public static partial nint GetWindowLongPtr(nint hwnd, int index);
+
+    [LibraryImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    public static partial nint SetWindowLongPtr(nint hwnd, int index, nint value);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetWindowPos(nint hwnd, nint after, int x, int y, int width, int height, uint flags);
 
     [LibraryImport("dwmapi.dll")]
     public static partial int DwmSetWindowAttribute(nint hwnd, uint attribute, ref int value, uint size);

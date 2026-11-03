@@ -1,0 +1,17 @@
+<Window x:Class="TokenWatch.App.Views.ReadoutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="TokenWatch Readout"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        WindowStartupLocation="Manual">
+    <!-- Docked, the window is as high as the taskbar and the frame fills it, so a click anywhere hits a segment row.
+         Floating, the window sizes to the frame. -->
+    <Border x:Name="Frame">
+        <StackPanel x:Name="Segments" Orientation="Horizontal" VerticalAlignment="Center" />
+    </Border>
+</Window>

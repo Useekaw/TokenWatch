@@ -24,8 +24,9 @@ public sealed record ChartSources(
     Func<IReadOnlyDictionary<DateOnly, IReadOnlyDictionary<string, TokenUsage>>> ClaudeTokens,
     PricingTable Pricing);
 
-// Muting lives with the notices, the popover only shows and flips it.
-public sealed record NoticeMute(Func<ToolId, ProviderState, bool> IsMuted, Action<ToolId, ProviderState, bool> Set);
+// A switch per tool that holds until the next reset. Muting lives with the notices, hiding with the readout,
+// the popover only shows and flips them.
+public sealed record ResetSwitch(Func<ToolId, ProviderState, bool> IsOn, Action<ToolId, ProviderState, bool> Set);
 
 public partial class PopoverWindow : Window
 {
@@ -46,7 +47,8 @@ public partial class PopoverWindow : Window
     private readonly TokenUsageTable _tokens;
     private readonly Dictionary<ToolId, RadioButton> _tabs = [];
     private readonly ForegroundWatcher _foreground;
-    private readonly NoticeMute _mute;
+    private readonly ResetSwitch _mute;
+    private readonly ResetSwitch _hide;
 
     // Kept across renders: a new card knows its width only after a layout pass and would show an empty plot for a frame.
     private readonly UsageRateCard _rate = new();
@@ -54,6 +56,8 @@ public partial class PopoverWindow : Window
     private readonly TokenUsageCard _tokenCard = new();
     private readonly Grid _muteRow;
     private readonly ToggleButton _muteSwitch;
+    private readonly Grid _hideRow;
+    private readonly ToggleButton _hideSwitch;
     private IReadOnlyDictionary<ToolId, ProviderState> _states = new Dictionary<ToolId, ProviderState>();
     private AppSettings _settings;
     private ToolId? _selected;
@@ -72,7 +76,8 @@ public partial class PopoverWindow : Window
         TimeProvider clock,
         Action opened,
         ChartSources charts,
-        NoticeMute mute,
+        ResetSwitch mute,
+        ResetSwitch hide,
         Action openSettings,
         ILogger log)
     {
@@ -90,6 +95,7 @@ public partial class PopoverWindow : Window
         _format = new UsageFormatter(options.Language);
         _tokens = new TokenUsageTable(charts.Pricing, options.Language);
         _mute = mute;
+        _hide = hide;
         _settings = store.Current;
         store.Changed += OnSettingsChanged;
 
@@ -98,7 +104,8 @@ public partial class PopoverWindow : Window
         Settings.ToolTip = _text.Settings;
         AutomationProperties.SetName(Settings, _text.Settings);
         Settings.Click += (_, _) => openSettings();
-        (_muteRow, _muteSwitch) = MuteRow();
+        (_muteRow, _muteSwitch) = SwitchRow(_text.MuteUntilReset, _mute);
+        (_hideRow, _hideSwitch) = SwitchRow(_text.HideUntilReset, _hide);
         Version.Text = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3);
 
         _daily.ModeClicked += () => ChangeDaily(_settings with
@@ -129,13 +136,18 @@ public partial class PopoverWindow : Window
         Close();
     }
 
-    public void Toggle(ScreenPoint? anchor)
+    // With a tool, from the readout: open on its tab, or switch to it when another tab is shown.
+    public void Toggle(ScreenPoint? anchor, ToolId? tool = null)
     {
         _log.LogDebug("Popover toggle, visible: {Visible}, may open: {MayOpen}", IsVisible, _toggle.MayOpen());
 
         if (IsVisible)
         {
-            if (!Pinned)
+            if (tool is { } other && other != _selected && _states.ContainsKey(other))
+            {
+                SelectTab(other);
+            }
+            else if (!Pinned)
             {
                 Dismiss();
             }
@@ -145,6 +157,11 @@ public partial class PopoverWindow : Window
 
         if (_toggle.MayOpen())
         {
+            if (tool is { } target && _states.ContainsKey(target))
+            {
+                SelectTab(target);
+            }
+
             Open(anchor);
         }
     }
@@ -236,6 +253,16 @@ public partial class PopoverWindow : Window
         }
     }
 
+    // Checking the tab selects it through its event, unless it is already the checked one.
+    private void SelectTab(ToolId tool)
+    {
+        RenderTabs();
+        if (_tabs.TryGetValue(tool, out var tab))
+        {
+            tab.IsChecked = true;
+        }
+    }
+
     private void Select(ToolId tool)
     {
         _selected = tool;
@@ -308,19 +335,21 @@ public partial class PopoverWindow : Window
             return;
         }
 
-        _muteSwitch.IsChecked = _mute.IsMuted(tool, state);
+        _muteSwitch.IsChecked = _mute.IsOn(tool, state);
         Body.Children.Add(_muteRow);
+        _hideSwitch.IsChecked = _hide.IsOn(tool, state);
+        Body.Children.Add(_hideRow);
     }
 
-    private (Grid Row, ToggleButton Switch) MuteRow()
+    private (Grid Row, ToggleButton Switch) SwitchRow(string label, ResetSwitch target)
     {
         var toggle = new ToggleButton { Style = (Style)FindResource("Switch"), VerticalAlignment = VerticalAlignment.Center };
-        AutomationProperties.SetName(toggle, _text.MuteUntilReset);
+        AutomationProperties.SetName(toggle, label);
         toggle.Click += (_, _) =>
         {
             if (_selected is { } tool && _states.TryGetValue(tool, out var state))
             {
-                _mute.Set(tool, state, toggle.IsChecked == true);
+                target.Set(tool, state, toggle.IsChecked == true);
             }
         };
         Grid.SetColumn(toggle, 1);
@@ -330,7 +359,7 @@ public partial class PopoverWindow : Window
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.Children.Add(new TextBlock
         {
-            Text = _text.MuteUntilReset,
+            Text = label,
             Style = (Style)FindResource("SmallText"),
             VerticalAlignment = VerticalAlignment.Center,
         });

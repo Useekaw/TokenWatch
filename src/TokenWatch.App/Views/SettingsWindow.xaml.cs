@@ -39,6 +39,7 @@ public partial class SettingsWindow : Window
 
         // Later pages only need an entry here.
         AddPage(_text.General, General);
+        AddPage(_text.Display, Display);
         AddPage(_text.Notifications, Notifications);
         ((RadioButton)Navigation.Children[0]).IsChecked = true;
 
@@ -100,6 +101,54 @@ public partial class SettingsWindow : Window
                     settings.WeekStart,
                     [(DayOfWeek.Monday, _text.Monday), (DayOfWeek.Sunday, _text.Sunday)],
                     value => Change(current => current with { WeekStart = value })))));
+    }
+
+    private UIElement Display()
+    {
+        var settings = _store.Current;
+        var on = settings.ReadoutEnabled;
+
+        return Body(
+            _text.Display,
+            Group(
+                Row(_text.ShowReadout, _text.ShowReadoutHint, Switch(on, value =>
+                {
+                    Change(current => current with { ReadoutEnabled = value });
+                    Refresh();
+                })),
+                Row(_text.Docked, _text.DockedHint, Switch(
+                    settings.ReadoutDocked,
+                    value => Change(current => current with { ReadoutDocked = value })), on)),
+            Group(
+                Column(_text.Mode, Choice(
+                    settings.ReadoutMode,
+                    [
+                        (ReadoutMode.FiveHour, _text.ModeFiveHour),
+                        (ReadoutMode.FiveHourPace, _text.ModeFiveHourPace),
+                        (ReadoutMode.TimeLeft, _text.ModeTimeLeft),
+                        (ReadoutMode.FiveHourTime, _text.ModeFiveHourTime),
+                        (ReadoutMode.Week, _text.ModeWeek),
+                        (ReadoutMode.FiveHourWeek, _text.ModeFiveHourWeek),
+                    ],
+                    value => Change(current => current with { ReadoutMode = value }),
+                    columns: 3), on),
+                Row(_text.ShowRemaining, _text.ShowRemainingHint, Switch(
+                    settings.ReadoutShowRemaining,
+                    value => Change(current => current with { ReadoutShowRemaining = value })), on)),
+            Group(
+                Row(_text.Compact, _text.CompactHint, Switch(
+                    settings.ReadoutCompact,
+                    value => Change(current => current with { ReadoutCompact = value })), on),
+                Row(_text.UltraCompact, _text.UltraCompactHint, Switch(
+                    settings.ReadoutUltraCompact,
+                    value => Change(current => current with { ReadoutUltraCompact = value })), on),
+                Row(_text.Monochrome, _text.MonochromeHint, Switch(
+                    settings.ReadoutMonochrome,
+                    value => Change(current => current with { ReadoutMonochrome = value })), on),
+                Row(_text.TextSize, null, Choice(
+                    settings.ReadoutTextSize,
+                    [(ReadoutTextSize.Small, _text.Small), (ReadoutTextSize.Normal, _text.Normal), (ReadoutTextSize.Large, _text.Large)],
+                    value => Change(current => current with { ReadoutTextSize = value })), on)));
     }
 
     private UIElement Notifications()
@@ -210,6 +259,19 @@ public partial class SettingsWindow : Window
         return row;
     }
 
+    // Label above, for a control too wide to sit next to it.
+    private StackPanel Column(string label, FrameworkElement control, bool enabled = true)
+    {
+        AutomationProperties.SetName(control, label);
+        control.Margin = new Thickness(0, 8, 0, 0);
+        control.HorizontalAlignment = HorizontalAlignment.Stretch;
+
+        var column = new StackPanel { Margin = new Thickness(0, 11, 0, 11), IsEnabled = enabled, Opacity = enabled ? 1 : 0.5 };
+        column.Children.Add(Wrapped(label, "BaseText"));
+        column.Children.Add(control);
+        return column;
+    }
+
     // Follows a theme change like DynamicResource in XAML.
     private static T Themed<T>(T element, DependencyProperty property, string key)
         where T : FrameworkElement
@@ -233,11 +295,11 @@ public partial class SettingsWindow : Window
         return toggle;
     }
 
-    private Border Choice<T>(T current, IReadOnlyList<(T Value, string Text)> options, Action<T> changed)
+    private Border Choice<T>(T current, IReadOnlyList<(T Value, string Text)> options, Action<T> changed, int columns = 0)
         where T : struct, Enum
     {
         // Radio buttons in one panel form a group of their own.
-        var segments = new UniformGrid { Rows = 1 };
+        var segments = columns > 0 ? new UniformGrid { Columns = columns } : new UniformGrid { Rows = 1 };
         foreach (var (value, text) in options)
         {
             var segment = new RadioButton

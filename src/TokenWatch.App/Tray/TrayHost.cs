@@ -1,4 +1,5 @@
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using H.NotifyIcon;
 using H.NotifyIcon.Core;
 using TokenWatch.Core.Display;
@@ -47,6 +48,14 @@ internal sealed class TrayHost(ShellText text, Action open, Action openSettings,
             notice.Body,
             respectQuietTime: notice.Kind != NoticeKind.Test);
         return true;
+    }
+
+    // The same menu at the cursor, for a right click on the readout.
+    public void ShowMenu()
+    {
+        var menu = Menu();
+        menu.Placement = PlacementMode.MousePoint;
+        menu.IsOpen = true;
     }
 
     // A closed menu is outside any window tree, so a theme change does not reach it.

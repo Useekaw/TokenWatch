@@ -47,6 +47,8 @@ public partial class App : Application
     private ThemeManager? _theme;
     private TrayHost? _tray;
     private PopoverWindow? _popover;
+    private ReadoutHolds? _holds;
+    private ReadoutHost? _readout;
     private GlobalHotkey? _hotkey;
     private PauseWatcher? _pauses;
     private DispatcherTimer? _redraw;
@@ -113,13 +115,14 @@ public partial class App : Application
         var coordinator = _coordinator;
         var scanner = _scanner;
         var notifier = _notifier;
+        var holds = _holds = new ReadoutHolds(paths);
         _popover = new PopoverWindow(
             _options,
             settings,
             _clock,
             coordinator.PopoverOpened,
             new ChartSources(_history, () => scanner.Days, PricingTable.LoadEmbedded()),
-            new NoticeMute(
+            new ResetSwitch(
                 (tool, state) => notifier.IsMuted(tool, state, _clock.GetUtcNow()),
                 (tool, state, muted) =>
                 {
@@ -132,6 +135,21 @@ public partial class App : Application
                         notifier.Unmute(tool);
                     }
                 }),
+            new ResetSwitch(
+                (tool, state) => holds.IsHidden(tool, state, _clock.GetUtcNow()),
+                (tool, state, hidden) =>
+                {
+                    if (hidden)
+                    {
+                        holds.Hide(tool, state);
+                    }
+                    else
+                    {
+                        holds.Show(tool);
+                    }
+
+                    Redraw();
+                }),
             OpenSettings,
             _log);
         _tray = new TrayHost(
@@ -139,6 +157,12 @@ public partial class App : Application
             () => _popover.Toggle(ScreenInfo.Cursor()),
             OpenSettings,
             Shutdown);
+        var tray = _tray;
+        _readout = new ReadoutHost(
+            tool => _popover.Toggle(ScreenInfo.Cursor(), tool),
+            tray.ShowMenu,
+            SaveReadoutPosition,
+            _log);
         _theme.Changed += () =>
         {
             _tray.RebuildMenus();
@@ -147,6 +171,7 @@ public partial class App : Application
         };
         UpdateHotkey(settings.Current);
         settings.Changed += UpdateHotkey;
+        settings.Changed += _ => Redraw();
         _pauses = new PauseWatcher(coordinator, _log);
 
         Redraw();
@@ -180,6 +205,7 @@ public partial class App : Application
         _pauses?.Dispose();
         _hotkey?.Dispose();
         _settingsWindow?.Close();
+        _readout?.Dispose();
         _tray?.Dispose();
         _popover?.Quit();
         _theme?.Dispose();
@@ -359,6 +385,41 @@ public partial class App : Application
 
         _tray?.Show(models, _theme?.TaskbarIsLight ?? false);
         _popover?.Update(states);
+        ShowReadout(states, now);
+    }
+
+    private void ShowReadout(IReadOnlyDictionary<ToolId, ProviderState> states, DateTimeOffset now)
+    {
+        if (_readout is not { } readout || _settings is not { } settings)
+        {
+            return;
+        }
+
+        var model = ReadoutDisplay.Describe(
+            states,
+            ReadoutOptions.From(settings.Current),
+            _options,
+            now,
+            tool => _holds?.IsHidden(tool, states[tool], now) == true);
+        readout.Show(model, settings.Current, _theme?.TaskbarIsLight ?? false);
+    }
+
+    private void SaveReadoutPosition(double left, double top)
+    {
+        if (_settings is not { } settings)
+        {
+            return;
+        }
+
+        try
+        {
+            settings.Save(settings.Current with { ReadoutLeft = left, ReadoutTop = top });
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // The window stays where it was dropped, only the next start forgets it.
+            _log.LogWarning("Readout position not saved: {Error}", LogSafety.Describe(exception));
+        }
     }
 
     private void WaitForCoordinator()
