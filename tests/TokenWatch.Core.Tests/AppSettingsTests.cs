@@ -48,4 +48,36 @@ public sealed class AppSettingsTests : IDisposable
         Assert.NotEqual(_paths.LogFile, fake.LogFile);
         Assert.NotEqual(_paths.History(Models.ToolId.Claude), fake.History(Models.ToolId.Claude));
     }
+
+    [Fact]
+    public void Daily_chart_defaults_to_trend_over_7_days()
+    {
+        var settings = new AppSettings();
+
+        Assert.Equal(Charts.DailyChartMode.Trend, settings.DailyChartMode);
+        Assert.Equal(7, settings.DailyChartDays);
+    }
+
+    [Fact]
+    public void Daily_chart_choice_survives_a_round_trip()
+    {
+        var store = new SettingsStore(_paths);
+        var settings = new AppSettings { DailyChartMode = Charts.DailyChartMode.Grid, DailyChartDays = 90 };
+
+        store.Save(settings);
+
+        Assert.Equal(settings, store.Load());
+    }
+
+    [Fact]
+    public void Settings_from_before_q6_keep_their_values()
+    {
+        Directory.CreateDirectory(_paths.Root);
+        File.WriteAllText(_paths.Settings, """{ "PopoverPinned": true }""");
+
+        var settings = new SettingsStore(_paths).Load();
+
+        Assert.True(settings.PopoverPinned);
+        Assert.Equal(7, settings.DailyChartDays);
+    }
 }
