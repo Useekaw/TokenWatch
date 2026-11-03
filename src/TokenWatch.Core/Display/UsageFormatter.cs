@@ -8,6 +8,8 @@ public sealed class UsageFormatter
 {
     private const string DefaultCurrency = "USD";
 
+    private static readonly string[] CompactSuffixes = ["k", "M", "B"];
+
     private static readonly NumberFormatInfo GermanNumbers = new()
     {
         NumberDecimalSeparator = ",",
@@ -47,6 +49,34 @@ public sealed class UsageFormatter
 
     public string Count(double value) =>
         Math.Round(value, MidpointRounding.AwayFromZero).ToString("N0", _numbers);
+
+    // Decimal arithmetic, so 9950 rounds to 10k and not to 9.9k through a binary fraction.
+    public string CompactCount(long value)
+    {
+        if (value < 1_000)
+        {
+            return value.ToString("N0", _numbers);
+        }
+
+        decimal scaled = value;
+        foreach (var suffix in CompactSuffixes)
+        {
+            scaled /= 1_000;
+            var oneDecimal = Math.Round(scaled, 1, MidpointRounding.AwayFromZero);
+            if (oneDecimal < 10)
+            {
+                return $"{oneDecimal.ToString("0.0", _numbers)}{suffix}";
+            }
+
+            var whole = Math.Round(scaled, MidpointRounding.AwayFromZero);
+            if (whole < 1_000 || suffix == CompactSuffixes[^1])
+            {
+                return $"{whole.ToString("0", _numbers)}{suffix}";
+            }
+        }
+
+        return value.ToString("N0", _numbers);
+    }
 
     public string Multiplier(double value) =>
         $"{Math.Round(value, 1, MidpointRounding.AwayFromZero).ToString("0.0", _numbers)}×";

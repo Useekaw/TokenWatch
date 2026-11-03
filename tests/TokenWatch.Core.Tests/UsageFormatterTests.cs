@@ -133,4 +133,21 @@ public class UsageFormatterTests
         Assert.Equal("00:05", De.Clock(time, PlusTwo));
         Assert.Equal("12:05 AM", En.Clock(time, PlusTwo));
     }
+
+    [Theory]
+    [InlineData(0, "0", "0")]
+    [InlineData(999, "999", "999")]
+    [InlineData(1_000, "1.0k", "1,0k")]
+    [InlineData(9_949, "9.9k", "9,9k")]
+    [InlineData(9_950, "10k", "10k")]
+    [InlineData(123_456, "123k", "123k")]
+    [InlineData(999_499, "999k", "999k")]
+    [InlineData(999_500, "1.0M", "1,0M")]
+    [InlineData(12_345_678, "12M", "12M")]
+    [InlineData(2_500_000_000, "2.5B", "2,5B")]
+    public void Compact_count_uses_one_decimal_below_10(long value, string english, string german)
+    {
+        Assert.Equal(english, En.CompactCount(value));
+        Assert.Equal(german, De.CompactCount(value));
+    }
 }
