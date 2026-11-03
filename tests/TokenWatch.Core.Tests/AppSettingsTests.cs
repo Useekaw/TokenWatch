@@ -1,3 +1,5 @@
+using TokenWatch.Core.Display;
+using TokenWatch.Core.Notifications;
 using TokenWatch.Core.Storage;
 
 namespace TokenWatch.Core.Tests;
@@ -79,5 +81,116 @@ public sealed class AppSettingsTests : IDisposable
 
         Assert.True(settings.PopoverPinned);
         Assert.Equal(7, settings.DailyChartDays);
+    }
+
+    private AppSettings LoadFrom(string json)
+    {
+        Directory.CreateDirectory(_paths.Root);
+        File.WriteAllText(_paths.Settings, json);
+        return new SettingsStore(_paths).Load();
+    }
+
+    [Fact]
+    public void Q7_defaults_follow_the_design()
+    {
+        var settings = new AppSettings();
+
+        Assert.Equal(Language.German, settings.Language);
+        Assert.False(settings.HotkeyEnabled);
+        Assert.Equal(DayOfWeek.Monday, settings.WeekStart);
+        Assert.True(settings.NotificationsEnabled);
+        Assert.Equal(ThresholdMode.SeventyNinety, settings.ThresholdMode);
+        Assert.True(settings.ResetNotice);
+        Assert.False(settings.UnderUseNotice);
+    }
+
+    [Fact]
+    public void Q7_settings_survive_a_round_trip()
+    {
+        var store = new SettingsStore(_paths);
+        var settings = new AppSettings
+        {
+            Language = Language.English,
+            HotkeyEnabled = true,
+            WeekStart = DayOfWeek.Sunday,
+            NotificationsEnabled = false,
+            ThresholdMode = ThresholdMode.EveryTen,
+            ResetNotice = false,
+            UnderUseNotice = true,
+        };
+
+        store.Save(settings);
+
+        Assert.Equal(settings, new SettingsStore(_paths).Load());
+    }
+
+    [Fact]
+    public void A_field_of_the_wrong_type_falls_back_alone()
+    {
+        var settings = LoadFrom("""{ "PopoverPinned": true, "DailyChartDays": "many", "WeekStart": "Sunday" }""");
+
+        Assert.True(settings.PopoverPinned);
+        Assert.Equal(7, settings.DailyChartDays);
+        Assert.Equal(DayOfWeek.Sunday, settings.WeekStart);
+        Assert.False(File.Exists(_paths.Settings + ".corrupt"));
+    }
+
+    [Fact]
+    public void An_unknown_enum_value_falls_back_alone()
+    {
+        var settings = LoadFrom("""{ "DailyChartMode": "Pie", "ThresholdMode": "Sometimes", "PopoverLeft": 12.5 }""");
+
+        Assert.Equal(Charts.DailyChartMode.Trend, settings.DailyChartMode);
+        Assert.Equal(ThresholdMode.SeventyNinety, settings.ThresholdMode);
+        Assert.Equal(12.5, settings.PopoverLeft);
+    }
+
+    [Fact]
+    public void Null_in_a_field_that_needs_a_value_falls_back_alone()
+    {
+        var settings = LoadFrom("""{ "ResetNotice": null, "Language": null, "HotkeyEnabled": true }""");
+
+        Assert.True(settings.ResetNotice);
+        Assert.Equal(Language.German, settings.Language);
+        Assert.True(settings.HotkeyEnabled);
+    }
+
+    [Fact]
+    public void Null_stays_allowed_where_the_field_is_optional() =>
+        Assert.Null(LoadFrom("""{ "PopoverLeft": null, "PopoverPinned": true }""").PopoverLeft);
+
+    [Fact]
+    public void Unknown_fields_are_ignored() =>
+        Assert.True(LoadFrom("""{ "Proxy": "http://x", "PopoverPinned": true }""").PopoverPinned);
+
+    [Theory]
+    [InlineData("[1, 2]")]
+    [InlineData("\"text\"")]
+    [InlineData("42")]
+    public void A_file_that_is_not_an_object_gives_the_defaults_and_keeps_a_copy(string json)
+    {
+        Assert.Equal(new AppSettings(), LoadFrom(json));
+        Assert.True(File.Exists(_paths.Settings + ".corrupt"));
+    }
+
+    [Fact]
+    public void Saving_updates_the_current_settings_and_tells_listeners()
+    {
+        var store = new SettingsStore(_paths);
+        AppSettings? seen = null;
+        store.Changed += settings => seen = settings;
+
+        store.Save(store.Current with { WeekStart = DayOfWeek.Saturday });
+
+        Assert.Equal(DayOfWeek.Saturday, store.Current.WeekStart);
+        Assert.Equal(DayOfWeek.Saturday, seen?.WeekStart);
+    }
+
+    [Fact]
+    public void Current_starts_from_the_file()
+    {
+        LoadFrom("""{ "HotkeyEnabled": true }""");
+
+        Assert.True(new SettingsStore(_paths).Current.HotkeyEnabled);
     }
 }

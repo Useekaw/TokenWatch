@@ -7,6 +7,9 @@ public enum FakeScenario
 {
     Normal,
     SignedOut,
+
+    // The Claude 5 h meter climbs past 70 and 90, so threshold notices can be checked by hand.
+    Rising,
 }
 
 // Fixed sample values for UI tests: no sign-in, no network, no files.
@@ -21,7 +24,12 @@ public sealed class FakeUsageProvider(
     private static readonly TimeSpan FiveHours = TimeSpan.FromHours(5);
     private static readonly TimeSpan Week = TimeSpan.FromDays(7);
 
+    private const double RiseStart = 66;
+    private const double RisePerMinute = 3;
+    private const double RiseCap = 95;
+
     private readonly UiText _text = UiText.For(language);
+    private DateTimeOffset? _riseFrom;
 
     public ToolId Id => tool;
 
@@ -38,7 +46,8 @@ public sealed class FakeUsageProvider(
         }
 
         var now = context.Clock.GetUtcNow();
-        if (previous is not null && previous.Meters.All(meter => meter.ResetAt is not { } reset || reset > now))
+        var rising = scenario == FakeScenario.Rising && tool == ToolId.Claude;
+        if (!rising && previous is not null && previous.Meters.All(meter => meter.ResetAt is not { } reset || reset > now))
         {
             return Task.FromResult(RefreshOutcome.Unchanged());
         }
@@ -60,10 +69,21 @@ public sealed class FakeUsageProvider(
             WindowLength = window,
         };
 
+    private double FiveHourUsed(DateTimeOffset now)
+    {
+        if (scenario != FakeScenario.Rising)
+        {
+            return 62;
+        }
+
+        _riseFrom ??= now;
+        return Math.Min(RiseCap, RiseStart + RisePerMinute * (now - _riseFrom.Value).TotalMinutes);
+    }
+
     private ProviderUsageSnapshot Claude(DateTimeOffset now) => new(
         "Max",
         [
-            Percent(FiveHourId, _text.FiveHours, 62, 40, FiveHours, now),
+            Percent(FiveHourId, _text.FiveHours, FiveHourUsed(now), 40, FiveHours, now),
             Percent(WeekId, _text.Week, 31, 50, Week, now),
             Percent("seven_day_sonnet", "Sonnet", 78, 80, Week, now),
             Percent("seven_day_opus", "Opus", 100, 90, Week, now),

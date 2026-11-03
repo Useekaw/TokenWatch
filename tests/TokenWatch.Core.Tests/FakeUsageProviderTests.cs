@@ -105,4 +105,26 @@ public sealed class FakeUsageProviderTests : IDisposable
             throw new InvalidOperationException("The fake provider must not use the network");
         }
     }
+
+    [Fact]
+    public async Task Rising_scenario_climbs_past_70_and_90_and_stops_below_the_limit()
+    {
+        var provider = new FakeUsageProvider(ToolId.Claude, FakeScenario.Rising);
+        var values = new List<double>();
+        ProviderUsageSnapshot? previous = null;
+
+        for (var minute = 0; minute <= 10; minute += 2)
+        {
+            var outcome = await Refresh(provider, previous);
+            previous = outcome.Snapshot ?? previous;
+            values.Add(previous!.Meters.Single(meter => meter.Id == previous.TrayMeterId).Used!.Value);
+            _clock.Advance(TimeSpan.FromMinutes(2));
+        }
+
+        Assert.True(values[0] < 70);
+        Assert.Contains(values, value => value is >= 70 and < 90);
+        Assert.Contains(values, value => value >= 90);
+        Assert.True(values.Max() < 100);
+        Assert.Equal(values.Order(), values);
+    }
 }

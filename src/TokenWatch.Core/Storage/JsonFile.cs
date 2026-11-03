@@ -1,4 +1,6 @@
+using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace TokenWatch.Core.Storage;
@@ -21,7 +23,7 @@ internal static class JsonFile
 
         try
         {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var stream = Open(path);
             return JsonSerializer.Deserialize<T>(stream, Options);
         }
         catch (JsonException)
@@ -35,8 +37,70 @@ internal static class JsonFile
         }
     }
 
+    // Drops each field that does not fit its property, so one bad value does not cost the others.
+    // Only a file that is no JSON object at all counts as corrupt.
+    public static T? ReadFields<T>(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return default;
+        }
+
+        JsonNode? root;
+        try
+        {
+            using var stream = Open(path);
+            root = JsonNode.Parse(stream);
+        }
+        catch (JsonException)
+        {
+            KeepCorrupt(path);
+            return default;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return default;
+        }
+
+        if (root is not JsonObject fields)
+        {
+            KeepCorrupt(path);
+            return default;
+        }
+
+        var kept = new JsonObject();
+        var nullability = new NullabilityInfoContext();
+        foreach (var property in typeof(T).GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (property.SetMethod is not null
+                && fields.TryGetPropertyValue(property.Name, out var value)
+                && Fits(property, value, nullability))
+            {
+                kept[property.Name] = value?.DeepClone();
+            }
+        }
+
+        return kept.Deserialize<T>(Options);
+    }
+
     public static void Write<T>(string path, T value) =>
         AtomicFile.Write(path, stream => JsonSerializer.Serialize(stream, value, Options));
+
+    private static FileStream Open(string path) =>
+        new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+
+    private static bool Fits(PropertyInfo property, JsonNode? value, NullabilityInfoContext nullability)
+    {
+        try
+        {
+            return value.Deserialize(property.PropertyType, Options) is not null
+                || nullability.Create(property).WriteState != NullabilityState.NotNull;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
 
     private static void KeepCorrupt(string path)
     {

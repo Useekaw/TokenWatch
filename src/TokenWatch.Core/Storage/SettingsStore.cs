@@ -1,4 +1,6 @@
 using TokenWatch.Core.Charts;
+using TokenWatch.Core.Display;
+using TokenWatch.Core.Notifications;
 
 namespace TokenWatch.Core.Storage;
 
@@ -9,11 +11,38 @@ public sealed record AppSettings
     public double? PopoverBottom { get; init; }
     public DailyChartMode DailyChartMode { get; init; } = DailyChartMode.Trend;
     public int DailyChartDays { get; init; } = DailyUsageChart.DefaultRange;
+    public Language Language { get; init; } = Language.German;
+    public bool HotkeyEnabled { get; init; }
+    public DayOfWeek WeekStart { get; init; } = DayOfWeek.Monday;
+    public bool NotificationsEnabled { get; init; } = true;
+    public ThresholdMode ThresholdMode { get; init; } = ThresholdMode.SeventyNinety;
+    public bool ResetNotice { get; init; } = true;
+    public bool UnderUseNotice { get; init; }
 }
 
+// One instance per app, so the popover and the settings window never overwrite each other's changes.
 public sealed class SettingsStore(StoragePaths paths)
 {
-    public AppSettings Load() => JsonFile.Read<AppSettings>(paths.Settings) ?? new AppSettings();
+    private AppSettings? _current;
 
-    public void Save(AppSettings settings) => JsonFile.Write(paths.Settings, settings);
+    public event Action<AppSettings>? Changed;
+
+    public AppSettings Current => _current ??= Load();
+
+    public AppSettings Load() => _current = JsonFile.ReadFields<AppSettings>(paths.Settings) ?? new AppSettings();
+
+    public void Save(AppSettings settings)
+    {
+        _current = settings;
+
+        try
+        {
+            JsonFile.Write(paths.Settings, settings);
+        }
+        finally
+        {
+            // The change holds for this run even when the file could not be written.
+            Changed?.Invoke(settings);
+        }
+    }
 }

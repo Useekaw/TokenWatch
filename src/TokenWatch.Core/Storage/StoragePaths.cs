@@ -6,6 +6,8 @@ public sealed record StoragePaths(string Root)
 {
     public string Settings => Path.Combine(Root, "settings.json");
 
+    public string Thresholds => Path.Combine(Root, "thresholds.json");
+
     public string Snapshots => Path.Combine(Root, "snapshots.json");
 
     public string ClaudeTokenGate => Path.Combine(Root, "claude-token-gate.json");
