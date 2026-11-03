@@ -141,14 +141,20 @@ public sealed class FakeDataTests : IDisposable
         using var http = new HttpClient();
         var clock = new FakeTimeProvider(Now);
         clock.SetLocalTimeZone(Zone);
-        var context = new ProviderContext(http, Fake, clock, FakeData.ClaudeHome(Fake));
+        var decoy = Path.Combine(_real.Root, "decoy");
+        Directory.CreateDirectory(Path.Combine(decoy, "projects"));
+        File.WriteAllText(
+            Path.Combine(decoy, "projects", "real.jsonl"),
+            """{"type":"assistant","timestamp":"2026-11-03T10:00:00Z","requestId":"r","message":{"id":"m","model":"real-model","usage":{"input_tokens":5}}}""" + "\n");
+        var context = new ProviderContext(http, Fake, clock, decoy);
 
-        var scanner = new ClaudeLogScanner(context);
+        var scanner = new ClaudeLogScanner(FakeData.ScannerContext(context));
         scanner.ScanIfDue();
 
         Assert.Contains(Today, scanner.Days.Keys);
         Assert.Contains(Today.AddDays(-34), scanner.Days.Keys);
         Assert.All(scanner.Days.Values.SelectMany(models => models.Keys), model => Assert.StartsWith("claude-", model));
+        Assert.DoesNotContain(scanner.Days.Values.SelectMany(models => models.Keys), model => model == "real-model");
         Assert.True(File.Exists(Fake.ClaudeParseCache));
     }
 

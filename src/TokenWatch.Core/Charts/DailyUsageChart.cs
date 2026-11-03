@@ -52,7 +52,7 @@ public static class DailyUsageChart
         days.LastOrDefault(day => day.Date == today)?.TotalUsage;
 
     public static bool HasData(IReadOnlyList<DailyUsageEntry> days, DateOnly today, int range) =>
-        days.Any(day => day.Date > today.AddDays(-range) && day.Date <= today);
+        days.Any(day => day.Date > today.AddDays(-range) && day.Date <= today && day.TotalUsage > 0);
 
     public static TrendChart Trend(IReadOnlyList<DailyUsageEntry> days, DateOnly today, int range)
     {

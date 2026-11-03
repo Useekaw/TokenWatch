@@ -68,6 +68,10 @@ public class DailyUsageChartTests
     }
 
     [Fact]
+    public void Days_without_usage_are_no_data() =>
+        Assert.False(DailyUsageChart.HasData([Day(2, 0), Day(0, 0)], Today, 7));
+
+    [Fact]
     public void Trend_has_one_bar_per_day_with_gaps_as_zero()
     {
         var chart = DailyUsageChart.Trend([Day(5, 40), Day(2, 60, completed: 100), Day(0, 10)], Today, 7);

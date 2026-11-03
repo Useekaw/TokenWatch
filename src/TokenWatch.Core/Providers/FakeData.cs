@@ -23,6 +23,10 @@ public static class FakeData
 
     public static string ClaudeHome(StoragePaths paths) => Path.Combine(paths.Root, "claude");
 
+    // The log scanner of the fake mode reads the sample logs, never the configured or the real ones.
+    public static ProviderContext ScannerContext(ProviderContext context) =>
+        context with { ConfigDirectory = ClaudeHome(context.Paths) };
+
     public static void Seed(StoragePaths paths, DateTimeOffset now, TimeZoneInfo timeZone)
     {
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, timeZone).DateTime);

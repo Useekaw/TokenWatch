@@ -85,11 +85,11 @@ public partial class App : Application
         if (fake is not null)
         {
             // Before the history loads, so the charts start from the seeded files.
-            FakeData.Seed(paths, _clock.GetUtcNow(), _options.TimeZone);
+            // Same zone as the scanner, so seeded logs and days land on the same dates.
+            FakeData.Seed(paths, _clock.GetUtcNow(), _clock.LocalTimeZone);
         }
 
-        // The fake mode reads its own sample logs, never the real ones.
-        _scanner = new ClaudeLogScanner(fake is null ? context : context with { ConfigDirectory = FakeData.ClaudeHome(paths) });
+        _scanner = new ClaudeLogScanner(fake is null ? context : FakeData.ScannerContext(context));
         var providers = Providers(fake);
         _coordinator = new UsageCoordinator(providers, context, new SnapshotCache(paths), _options.Language);
         foreach (var provider in providers)
