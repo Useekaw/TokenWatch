@@ -83,6 +83,8 @@ internal static class JsonFile
         return kept.Deserialize<T>(Options);
     }
 
+    public static string Serialize<T>(T value) => JsonSerializer.Serialize(value, Options);
+
     public static void Write<T>(string path, T value) =>
         AtomicFile.Write(path, stream => JsonSerializer.Serialize(stream, value, Options));
 
@@ -93,8 +95,14 @@ internal static class JsonFile
     {
         try
         {
-            return value.Deserialize(property.PropertyType, Options) is not null
-                || nullability.Create(property).WriteState != NullabilityState.NotNull;
+            // The enum converter also takes plain numbers, those must name a known value.
+            var result = value.Deserialize(property.PropertyType, Options);
+            if (result is Enum known && !Enum.IsDefined(known.GetType(), known))
+            {
+                return false;
+            }
+
+            return result is not null || nullability.Create(property).WriteState != NullabilityState.NotNull;
         }
         catch (JsonException)
         {

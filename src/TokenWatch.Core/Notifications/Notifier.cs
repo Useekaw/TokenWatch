@@ -64,10 +64,15 @@ public sealed class Notifier
     public Notice Test() => new(null, NoticeKind.Test, "TokenWatch", _text.TestBody);
 
     public bool IsMuted(ToolId tool, ProviderState? state, DateTimeOffset now) =>
-        _state.Mutes.TryGetValue(tool, out var mute) && !Ended(mute, TrayReset(state?.Snapshot), now);
+        _state.Mutes.TryGetValue(tool, out var mute) && !Ended(mute, state?.Snapshot, now);
 
     // Until the reset of the meter the tray shows for this tool.
-    public void Mute(ToolId tool, ProviderState? state) => Mute(tool, TrayReset(state?.Snapshot));
+    public void Mute(ToolId tool, ProviderState? state)
+    {
+        var snapshot = state?.Snapshot;
+        _state.Mutes[tool] = new ToolMute(ResetOf(snapshot, snapshot?.TrayMeterId)) { MeterId = snapshot?.TrayMeterId };
+        Save();
+    }
 
     public void Mute(ToolId tool, DateTimeOffset? until)
     {
@@ -83,12 +88,13 @@ public sealed class Notifier
         }
     }
 
-    private static DateTimeOffset? TrayReset(ProviderUsageSnapshot? snapshot) =>
-        snapshot?.Meters.FirstOrDefault(meter => meter.Id == snapshot.TrayMeterId)?.ResetAt;
+    private static DateTimeOffset? ResetOf(ProviderUsageSnapshot? snapshot, string? meterId) =>
+        snapshot?.Meters.FirstOrDefault(meter => meter.Id == meterId)?.ResetAt;
 
     // A reset time far past the end means the window changed before the clock got there.
-    private static bool Ended(ToolMute mute, DateTimeOffset? trayReset, DateTimeOffset now) =>
-        mute.Until is { } until && (now >= until || trayReset > until + SameWindow);
+    private static bool Ended(ToolMute mute, ProviderUsageSnapshot? snapshot, DateTimeOffset now) =>
+        mute.Until is { } until
+        && (now >= until || ResetOf(snapshot, mute.MeterId ?? snapshot?.TrayMeterId) > until + SameWindow);
 
     private static int[] Steps(ThresholdMode mode) => mode == ThresholdMode.EveryTen ? EveryTen : SeventyNinety;
 
@@ -178,7 +184,7 @@ public sealed class Notifier
             return false;
         }
 
-        if (!Ended(mute, TrayReset(snapshot), now))
+        if (!Ended(mute, snapshot, now))
         {
             return true;
         }

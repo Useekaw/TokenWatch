@@ -248,7 +248,7 @@ public partial class App : Application
         foreach (var notice in notifier.Evaluate(states, NoticeSettings.From(settings.Current), now))
         {
             _log.LogInformation("Notice: {Kind} for {Tool}", notice.Kind, notice.Tool);
-            _tray?.Notify(notice);
+            Show(notice);
         }
     }
 
@@ -257,7 +257,15 @@ public partial class App : Application
         if (_notifier is { } notifier)
         {
             _log.LogInformation("Test notice sent");
-            _tray?.Notify(notifier.Test());
+            Show(notifier.Test());
+        }
+    }
+
+    private void Show(Notice notice)
+    {
+        if (_tray?.Notify(notice) != true)
+        {
+            _log.LogWarning("Notice not shown, no tray icon yet");
         }
     }
 

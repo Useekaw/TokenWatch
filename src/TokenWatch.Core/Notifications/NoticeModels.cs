@@ -56,11 +56,33 @@ public sealed class ThresholdNotice
 }
 
 // Without a reset time the tool stays muted until switched back on.
-public sealed record ToolMute(DateTimeOffset? Until);
+// The meter is kept, so a change of the tray meter does not end muting.
+public sealed record ToolMute(DateTimeOffset? Until)
+{
+    public string? MeterId { get; init; }
+}
 
 public sealed class ThresholdStore(StoragePaths paths)
 {
-    public NoticeState Load() => JsonFile.Read<NoticeState>(paths.Thresholds) ?? new NoticeState();
+    private string? _written;
 
-    public void Save(NoticeState state) => JsonFile.Write(paths.Thresholds, state);
+    public NoticeState Load()
+    {
+        var state = JsonFile.Read<NoticeState>(paths.Thresholds) ?? new NoticeState();
+        _written = File.Exists(paths.Thresholds) ? JsonFile.Serialize(state) : null;
+        return state;
+    }
+
+    // Every update evaluates the rules, most of them change nothing.
+    public void Save(NoticeState state)
+    {
+        var json = JsonFile.Serialize(state);
+        if (json == _written)
+        {
+            return;
+        }
+
+        JsonFile.Write(paths.Thresholds, state);
+        _written = json;
+    }
 }

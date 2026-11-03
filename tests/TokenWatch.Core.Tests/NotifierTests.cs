@@ -375,6 +375,29 @@ public sealed class NotifierTests : IDisposable
     }
 
     [Fact]
+    public void A_change_of_the_tray_meter_does_not_end_muting()
+    {
+        var reset = Now.AddHours(2);
+        var notifier = Primed();
+        notifier.Mute(ToolId.Claude, States(Meter(10, resetAt: reset))[ToolId.Claude]);
+
+        var weekFirst = States(Meter(10, Week, resetAt: Now.AddDays(3)), Meter(10, resetAt: reset))[ToolId.Claude];
+
+        Assert.True(notifier.IsMuted(ToolId.Claude, weekFirst, Now.AddMinutes(1)));
+    }
+
+    [Fact]
+    public void An_unchanged_state_is_not_written_again()
+    {
+        var notifier = Primed();
+        File.Delete(_paths.Thresholds);
+
+        Feed(notifier, 0, Now.AddMinutes(1));
+
+        Assert.False(File.Exists(_paths.Thresholds));
+    }
+
+    [Fact]
     public void Muting_survives_a_restart()
     {
         Primed().Mute(ToolId.Claude, until: null);

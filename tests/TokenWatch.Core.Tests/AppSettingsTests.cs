@@ -146,6 +146,17 @@ public sealed class AppSettingsTests : IDisposable
     }
 
     [Fact]
+    public void An_enum_number_outside_the_known_values_falls_back_alone()
+    {
+        var settings = LoadFrom("""{ "WeekStart": 99, "Language": 7, "ThresholdMode": 5, "PopoverPinned": true }""");
+
+        Assert.Equal(DayOfWeek.Monday, settings.WeekStart);
+        Assert.Equal(Language.German, settings.Language);
+        Assert.Equal(ThresholdMode.SeventyNinety, settings.ThresholdMode);
+        Assert.True(settings.PopoverPinned);
+    }
+
+    [Fact]
     public void Null_in_a_field_that_needs_a_value_falls_back_alone()
     {
         var settings = LoadFrom("""{ "ResetNotice": null, "Language": null, "HotkeyEnabled": true }""");

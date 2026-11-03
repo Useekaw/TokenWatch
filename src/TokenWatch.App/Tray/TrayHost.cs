@@ -35,17 +35,18 @@ internal sealed class TrayHost(ShellText text, Action open, Action openSettings,
 
     // Windows 11 shows the balloon of a tray icon as a toast. Every notice goes through the first icon,
     // so one tool does not depend on which icons are visible.
-    public void Notify(Notice notice)
+    public bool Notify(Notice notice)
     {
         if (_icons.OrderBy(pair => pair.Key).Select(pair => pair.Value).FirstOrDefault() is not { } icon)
         {
-            return;
+            return false;
         }
 
         icon.ShowNotification(
             notice.Title,
             notice.Body,
             respectQuietTime: notice.Kind != NoticeKind.Test);
+        return true;
     }
 
     // A closed menu is outside any window tree, so a theme change does not reach it.
