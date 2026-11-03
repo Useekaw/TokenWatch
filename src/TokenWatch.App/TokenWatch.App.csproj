@@ -16,6 +16,9 @@
     <UseWPF>true</UseWPF>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Windows names the sender of a toast after the file description. -->
+    <AssemblyTitle>TokenWatch</AssemblyTitle>
+    <Product>TokenWatch</Product>
   </PropertyGroup>
 
 </Project>

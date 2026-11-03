@@ -1,0 +1,24 @@
+<Window x:Class="TokenWatch.App.Views.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="840"
+        Height="640"
+        MinWidth="460"
+        MinHeight="360"
+        Background="{DynamicResource PopoverBackground}"
+        WindowStartupLocation="CenterScreen">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="236" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Border Background="{DynamicResource Strip}" BorderBrush="{DynamicResource CardStroke}" BorderThickness="0,0,1,0">
+            <StackPanel x:Name="Navigation" Margin="12,24,12,12" />
+        </Border>
+        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+            <Border Padding="28,24" SizeChanged="OnContentSized">
+                <ContentControl x:Name="Page" HorizontalAlignment="Left" Focusable="False" />
+            </Border>
+        </ScrollViewer>
+    </Grid>
+</Window>

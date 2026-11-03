@@ -23,6 +23,8 @@ internal sealed class ThemeManager : IDisposable
 
     public bool TaskbarIsLight => _taskbarLight ?? false;
 
+    public bool AppsAreLight => _appsLight ?? false;
+
     public void Dispose() => SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
 
     private static bool ReadLight(string name)

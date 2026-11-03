@@ -10,6 +10,7 @@ using TokenWatch.App.Views;
 using TokenWatch.Core.Display;
 using TokenWatch.Core.Logging;
 using TokenWatch.Core.Models;
+using TokenWatch.Core.Notifications;
 using TokenWatch.Core.Parsing;
 using TokenWatch.Core.Pricing;
 using TokenWatch.Core.Providers;
@@ -23,18 +24,22 @@ public partial class App : Application
     private const string MutexName = @"Local\TokenWatch.SingleInstance";
     private const string FakeSwitch = "--fake";
     private const string FakeSignedOutSwitch = "--fake=signed-out";
+    private const string FakeRisingSwitch = "--fake=rising";
 
     private static readonly TimeSpan RedrawInterval = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(3);
 
     private readonly TimeProvider _clock = TimeProvider.System;
-    private readonly DisplayOptions _options = new(Language.German, TimeZoneInfo.Local);
     private readonly CancellationTokenSource _stop = new();
     private readonly Dictionary<ToolId, UsageHistory> _history = [];
 
     private Mutex? _instance;
     private ILoggerFactory? _logs;
     private ILogger _log = Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+    private DisplayOptions _options = new(Language.German, TimeZoneInfo.Local);
+    private SettingsStore? _settings;
+    private Notifier? _notifier;
+    private SettingsWindow? _settingsWindow;
     private HttpClient? _http;
     private UsageCoordinator? _coordinator;
     private ClaudeLogScanner? _scanner;
@@ -59,7 +64,7 @@ public partial class App : Application
             return;
         }
 
-        var fake = e.Args.FirstOrDefault(arg => arg is FakeSwitch or FakeSignedOutSwitch);
+        var fake = e.Args.FirstOrDefault(arg => arg is FakeSwitch or FakeSignedOutSwitch or FakeRisingSwitch);
         var paths = new StoragePaths(
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TokenWatch"));
         if (fake is not null)
@@ -70,7 +75,13 @@ public partial class App : Application
         _logs = TokenWatchLog.CreateFactory(paths);
         _log = _logs.CreateLogger("TokenWatch.App");
         WatchFailures();
-        _log.LogInformation("App started, fake mode: {Fake}", fake is not null);
+        _log.LogInformation("App started, fake mode: {Fake}", fake ?? "off");
+
+        // The language is read once, the settings window says a change needs a restart.
+        _settings = new SettingsStore(paths);
+        var settings = _settings;
+        _options = new DisplayOptions(settings.Current.Language, TimeZoneInfo.Local);
+        _notifier = new Notifier(new ThresholdStore(paths), _options.Language, _log);
 
         _http = new HttpClient(new SocketsHttpHandler
         {
@@ -101,23 +112,41 @@ public partial class App : Application
 
         var coordinator = _coordinator;
         var scanner = _scanner;
+        var notifier = _notifier;
         _popover = new PopoverWindow(
             _options,
-            new SettingsStore(paths),
+            settings,
             _clock,
             coordinator.PopoverOpened,
             new ChartSources(_history, () => scanner.Days, PricingTable.LoadEmbedded()),
+            new NoticeMute(
+                (tool, state) => notifier.IsMuted(tool, state, _clock.GetUtcNow()),
+                (tool, state, muted) =>
+                {
+                    if (muted)
+                    {
+                        notifier.Mute(tool, state);
+                    }
+                    else
+                    {
+                        notifier.Unmute(tool);
+                    }
+                }),
+            OpenSettings,
             _log);
         _tray = new TrayHost(
             ShellText.For(_options.Language),
             () => _popover.Toggle(ScreenInfo.Cursor()),
+            OpenSettings,
             Shutdown);
         _theme.Changed += () =>
         {
             _tray.RebuildMenus();
+            _settingsWindow?.ApplyTheme();
             Redraw();
         };
-        _hotkey = new GlobalHotkey(() => _popover.Toggle(null), _log);
+        UpdateHotkey(settings.Current);
+        settings.Changed += UpdateHotkey;
         _pauses = new PauseWatcher(coordinator, _log);
 
         Redraw();
@@ -150,6 +179,7 @@ public partial class App : Application
 
         _pauses?.Dispose();
         _hotkey?.Dispose();
+        _settingsWindow?.Close();
         _tray?.Dispose();
         _popover?.Quit();
         _theme?.Dispose();
@@ -169,7 +199,12 @@ public partial class App : Application
             return [new ClaudeProvider(_options.Language), new CodexProvider(language: _options.Language)];
         }
 
-        var scenario = fake == FakeSignedOutSwitch ? FakeScenario.SignedOut : FakeScenario.Normal;
+        var scenario = fake switch
+        {
+            FakeSignedOutSwitch => FakeScenario.SignedOut,
+            FakeRisingSwitch => FakeScenario.Rising,
+            _ => FakeScenario.Normal,
+        };
         return
         [
             new FakeUsageProvider(ToolId.Claude, scenario, _options.Language),
@@ -199,7 +234,80 @@ public partial class App : Application
             }
         }
 
+        Notify(states, now);
         Show(states, now);
+    }
+
+    private void Notify(IReadOnlyDictionary<ToolId, ProviderState> states, DateTimeOffset now)
+    {
+        if (_notifier is not { } notifier || _settings is not { } settings)
+        {
+            return;
+        }
+
+        foreach (var notice in notifier.Evaluate(states, NoticeSettings.From(settings.Current), now))
+        {
+            _log.LogInformation("Notice: {Kind} for {Tool}", notice.Kind, notice.Tool);
+            _tray?.Notify(notice);
+        }
+    }
+
+    private void SendTestNotice()
+    {
+        if (_notifier is { } notifier)
+        {
+            _log.LogInformation("Test notice sent");
+            _tray?.Notify(notifier.Test());
+        }
+    }
+
+    // Only one window: a second open brings the first one back.
+    private void OpenSettings()
+    {
+        if (_settings is not { } settings)
+        {
+            return;
+        }
+
+        if (_settingsWindow is null)
+        {
+            _settingsWindow = new SettingsWindow(
+                settings,
+                _options.Language,
+                SendTestNotice,
+                () => _theme?.AppsAreLight ?? false,
+                _log);
+            _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        }
+
+        if (_settingsWindow.WindowState == WindowState.Minimized)
+        {
+            _settingsWindow.WindowState = WindowState.Normal;
+        }
+
+        _settingsWindow.Show();
+        _settingsWindow.Activate();
+    }
+
+    // Off by default: the combination is global and may clash with other apps.
+    private void UpdateHotkey(AppSettings settings)
+    {
+        if (settings.HotkeyEnabled == (_hotkey is not null) || _popover is not { } popover)
+        {
+            return;
+        }
+
+        if (settings.HotkeyEnabled)
+        {
+            _hotkey = new GlobalHotkey(() => popover.Toggle(null), _log);
+        }
+        else
+        {
+            _hotkey?.Dispose();
+            _hotkey = null;
+        }
+
+        _log.LogInformation("Hotkey enabled: {Enabled}", settings.HotkeyEnabled);
     }
 
     // The scanner throttles itself to its interval, a call between scans returns at once.

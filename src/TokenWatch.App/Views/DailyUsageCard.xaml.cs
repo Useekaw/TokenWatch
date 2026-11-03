@@ -33,6 +33,7 @@ public partial class DailyUsageCard : UserControl
         DateOnly today,
         DailyChartMode mode,
         int range,
+        DayOfWeek weekStart,
         ChartText text,
         UsageFormatter format)
     {
@@ -45,7 +46,7 @@ public partial class DailyUsageCard : UserControl
 
         var hasData = DailyUsageChart.HasData(days, today, range);
         _trend = hasData && mode == DailyChartMode.Trend ? DailyUsageChart.Trend(days, today, range) : null;
-        _grid = hasData && mode == DailyChartMode.Grid ? DailyUsageChart.Grid(days, today, range) : null;
+        _grid = hasData && mode == DailyChartMode.Grid ? DailyUsageChart.Grid(days, today, range, weekStart) : null;
 
         Hint.Text = text.NotEnoughData;
         Hint.Visibility = hasData ? Visibility.Collapsed : Visibility.Visible;

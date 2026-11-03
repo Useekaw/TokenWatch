@@ -1,0 +1,266 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
+using Microsoft.Extensions.Logging;
+using TokenWatch.App.Platform;
+using TokenWatch.Core.Display;
+using TokenWatch.Core.Logging;
+using TokenWatch.Core.Notifications;
+using TokenWatch.Core.Storage;
+
+namespace TokenWatch.App.Views;
+
+// Every change is saved at once, there is no OK or cancel.
+public partial class SettingsWindow : Window
+{
+    private const double ContentMaxWidth = 600;
+    private const uint DwmUseImmersiveDarkMode = 20;
+
+    private readonly SettingsStore _store;
+    private readonly SettingsText _text;
+    private readonly Action _sendTest;
+    private readonly Func<bool> _appsLight;
+    private readonly ILogger _log;
+    private Func<UIElement>? _shown;
+
+    public SettingsWindow(SettingsStore store, Language language, Action sendTest, Func<bool> appsLight, ILogger log)
+    {
+        InitializeComponent();
+
+        _store = store;
+        _text = SettingsText.For(language);
+        _sendTest = sendTest;
+        _appsLight = appsLight;
+        _log = log;
+        Title = $"TokenWatch – {_text.Title}";
+
+        // Later pages only need an entry here.
+        AddPage(_text.General, General);
+        AddPage(_text.Notifications, Notifications);
+        ((RadioButton)Navigation.Children[0]).IsChecked = true;
+
+        SourceInitialized += (_, _) => ApplyTheme();
+    }
+
+    // The title bar is drawn by Windows and follows only this flag, not the resources.
+    public void ApplyTheme()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == 0)
+        {
+            return;
+        }
+
+        var dark = _appsLight() ? 0 : 1;
+        NativeMethods.DwmSetWindowAttribute(hwnd, DwmUseImmersiveDarkMode, ref dark, sizeof(int));
+    }
+
+    private void AddPage(string title, Func<UIElement> build)
+    {
+        var item = new RadioButton { Content = title, Style = (Style)FindResource("NavButton") };
+        item.Checked += (_, _) => Show(build);
+        Navigation.Children.Add(item);
+    }
+
+    private void Show(Func<UIElement> build)
+    {
+        _shown = build;
+        Page.Content = build();
+    }
+
+    private void Refresh()
+    {
+        if (_shown is { } build)
+        {
+            Page.Content = build();
+        }
+    }
+
+    private void OnContentSized(object sender, SizeChangedEventArgs e) =>
+        Page.Width = Math.Min(ContentMaxWidth, Math.Max(0, e.NewSize.Width - 56));
+
+    private UIElement General()
+    {
+        var settings = _store.Current;
+
+        return Body(
+            _text.General,
+            Group(
+                Row(_text.Language, _text.LanguageHint, Choice(
+                    settings.Language,
+                    [(Core.Display.Language.German, "Deutsch"), (Core.Display.Language.English, "English")],
+                    value => Change(current => current with { Language = value }))),
+                Row(_text.Hotkey, _text.HotkeyHint, Switch(
+                    settings.HotkeyEnabled,
+                    on => Change(current => current with { HotkeyEnabled = on }))),
+                Row(_text.WeekStart, _text.WeekStartHint, Choice(
+                    settings.WeekStart,
+                    [(DayOfWeek.Monday, _text.Monday), (DayOfWeek.Sunday, _text.Sunday)],
+                    value => Change(current => current with { WeekStart = value })))));
+    }
+
+    private UIElement Notifications()
+    {
+        var settings = _store.Current;
+        var on = settings.NotificationsEnabled;
+
+        return Body(
+            _text.Notifications,
+            Group(Row(_text.ShowNotifications, null, Switch(on, value =>
+            {
+                Change(current => current with { NotificationsEnabled = value });
+                Refresh();
+            }))),
+            Group(
+                Row(_text.Thresholds, null, Choice(
+                    settings.ThresholdMode,
+                    [(ThresholdMode.SeventyNinety, _text.SeventyNinety), (ThresholdMode.EveryTen, _text.EveryTen)],
+                    value => Change(current => current with { ThresholdMode = value })), on),
+                Row(_text.ResetNotice, _text.ResetNoticeHint, Switch(
+                    settings.ResetNotice,
+                    value => Change(current => current with { ResetNotice = value })), on),
+                Row(_text.UnderUse, _text.UnderUseHint, Switch(
+                    settings.UnderUseNotice,
+                    value => Change(current => current with { UnderUseNotice = value })), on)),
+            Group(Row(_text.TestNotice, _text.TestNoticeHint, PushButton(_text.SendTest, _sendTest))));
+    }
+
+    private void Change(Func<AppSettings, AppSettings> change)
+    {
+        try
+        {
+            _store.Save(change(_store.Current));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // The change still holds until the app quits.
+            _log.LogWarning("Settings not saved: {Error}", LogSafety.Describe(exception));
+        }
+    }
+
+    private StackPanel Body(string title, params UIElement[] groups)
+    {
+        var body = new StackPanel();
+        body.Children.Add(new TextBlock
+        {
+            Text = title,
+            Style = (Style)FindResource("BaseText"),
+            FontSize = 20,
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 16),
+        });
+
+        foreach (var group in groups)
+        {
+            body.Children.Add(group);
+        }
+
+        return body;
+    }
+
+    private Border Group(params UIElement[] rows)
+    {
+        var stack = new StackPanel();
+        for (var index = 0; index < rows.Length; index++)
+        {
+            if (index > 0)
+            {
+                stack.Children.Add(Themed(new Border { Height = 1 }, Border.BackgroundProperty, "CardStroke"));
+            }
+
+            stack.Children.Add(rows[index]);
+        }
+
+        var group = new Border
+        {
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(14, 0, 14, 0),
+            Margin = new Thickness(0, 0, 0, 16),
+            Child = stack,
+        };
+        Themed(group, Border.BackgroundProperty, "CardFill");
+        return Themed(group, Border.BorderBrushProperty, "CardStroke");
+    }
+
+    private Grid Row(string label, string? hint, FrameworkElement control, bool enabled = true)
+    {
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(Wrapped(label, "BaseText"));
+        if (hint is not null)
+        {
+            var small = Wrapped(hint, "SmallText");
+            small.Margin = new Thickness(0, 2, 0, 0);
+            text.Children.Add(small);
+        }
+
+        AutomationProperties.SetName(control, label);
+        control.VerticalAlignment = VerticalAlignment.Center;
+        control.Margin = new Thickness(16, 0, 0, 0);
+        Grid.SetColumn(control, 1);
+
+        var row = new Grid { Margin = new Thickness(0, 11, 0, 11), IsEnabled = enabled, Opacity = enabled ? 1 : 0.5 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.Children.Add(text);
+        row.Children.Add(control);
+        return row;
+    }
+
+    // Follows a theme change like DynamicResource in XAML.
+    private static T Themed<T>(T element, DependencyProperty property, string key)
+        where T : FrameworkElement
+    {
+        element.SetResourceReference(property, key);
+        return element;
+    }
+
+    private TextBlock Wrapped(string text, string style) => new()
+    {
+        Text = text,
+        Style = (Style)FindResource(style),
+        TextWrapping = TextWrapping.Wrap,
+        TextTrimming = TextTrimming.None,
+    };
+
+    private ToggleButton Switch(bool on, Action<bool> changed)
+    {
+        var toggle = new ToggleButton { Style = (Style)FindResource("Switch"), IsChecked = on };
+        toggle.Click += (_, _) => changed(toggle.IsChecked == true);
+        return toggle;
+    }
+
+    private Border Choice<T>(T current, IReadOnlyList<(T Value, string Text)> options, Action<T> changed)
+        where T : struct, Enum
+    {
+        // Radio buttons in one panel form a group of their own.
+        var segments = new UniformGrid { Rows = 1 };
+        foreach (var (value, text) in options)
+        {
+            var segment = new RadioButton
+            {
+                Content = text,
+                Style = (Style)FindResource("TabButton"),
+                IsChecked = EqualityComparer<T>.Default.Equals(value, current),
+            };
+            AutomationProperties.SetName(segment, text);
+            segment.Checked += (_, _) => changed(value);
+            segments.Children.Add(segment);
+        }
+
+        return Themed(
+            new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(2), Child = segments },
+            Border.BackgroundProperty,
+            "Track");
+    }
+
+    private Button PushButton(string text, Action clicked)
+    {
+        var button = new Button { Content = text, Style = (Style)FindResource("PushButton") };
+        button.Click += (_, _) => clicked();
+        return button;
+    }
+}

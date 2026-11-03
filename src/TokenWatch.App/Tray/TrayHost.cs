@@ -3,10 +3,11 @@ using H.NotifyIcon;
 using H.NotifyIcon.Core;
 using TokenWatch.Core.Display;
 using TokenWatch.Core.Models;
+using TokenWatch.Core.Notifications;
 
 namespace TokenWatch.App.Tray;
 
-internal sealed class TrayHost(ShellText text, Action open, Action quit) : IDisposable
+internal sealed class TrayHost(ShellText text, Action open, Action openSettings, Action quit) : IDisposable
 {
     private readonly Dictionary<ToolId, TaskbarIcon> _icons = [];
 
@@ -30,6 +31,21 @@ internal sealed class TrayHost(ShellText text, Action open, Action quit) : IDisp
             using var image = TrayIconRenderer.Render(model, taskbarIsLight);
             icon.UpdateIcon(image);
         }
+    }
+
+    // Windows 11 shows the balloon of a tray icon as a toast. Every notice goes through the first icon,
+    // so one tool does not depend on which icons are visible.
+    public void Notify(Notice notice)
+    {
+        if (_icons.OrderBy(pair => pair.Key).Select(pair => pair.Value).FirstOrDefault() is not { } icon)
+        {
+            return;
+        }
+
+        icon.ShowNotification(
+            notice.Title,
+            notice.Body,
+            respectQuietTime: notice.Kind != NoticeKind.Test);
     }
 
     // A closed menu is outside any window tree, so a theme change does not reach it.
@@ -77,12 +93,15 @@ internal sealed class TrayHost(ShellText text, Action open, Action quit) : IDisp
         var openItem = new MenuItem { Header = text.Open };
         openItem.Click += (_, _) => open();
 
+        var settingsItem = new MenuItem { Header = text.Settings };
+        settingsItem.Click += (_, _) => openSettings();
+
         var quitItem = new MenuItem { Header = text.Quit };
         quitItem.Click += (_, _) => quit();
 
         var menu = new ContextMenu();
         menu.Items.Add(openItem);
-        menu.Items.Add(new MenuItem { Header = text.Settings, IsEnabled = false });
+        menu.Items.Add(settingsItem);
         menu.Items.Add(new Separator());
         menu.Items.Add(quitItem);
         return menu;

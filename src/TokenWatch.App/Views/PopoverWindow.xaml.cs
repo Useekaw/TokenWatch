@@ -1,7 +1,9 @@
 using System.IO;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using Microsoft.Extensions.Logging;
@@ -22,6 +24,9 @@ public sealed record ChartSources(
     Func<IReadOnlyDictionary<DateOnly, IReadOnlyDictionary<string, TokenUsage>>> ClaudeTokens,
     PricingTable Pricing);
 
+// Muting lives with the notices, the popover only shows and flips it.
+public sealed record NoticeMute(Func<ToolId, ProviderState, bool> IsMuted, Action<ToolId, ProviderState, bool> Set);
+
 public partial class PopoverWindow : Window
 {
     private const double PanelWidth = 300;
@@ -41,11 +46,14 @@ public partial class PopoverWindow : Window
     private readonly TokenUsageTable _tokens;
     private readonly Dictionary<ToolId, RadioButton> _tabs = [];
     private readonly ForegroundWatcher _foreground;
+    private readonly NoticeMute _mute;
 
     // Kept across renders: a new card knows its width only after a layout pass and would show an empty plot for a frame.
     private readonly UsageRateCard _rate = new();
     private readonly DailyUsageCard _daily = new();
     private readonly TokenUsageCard _tokenCard = new();
+    private readonly Grid _muteRow;
+    private readonly ToggleButton _muteSwitch;
     private IReadOnlyDictionary<ToolId, ProviderState> _states = new Dictionary<ToolId, ProviderState>();
     private AppSettings _settings;
     private ToolId? _selected;
@@ -64,6 +72,8 @@ public partial class PopoverWindow : Window
         TimeProvider clock,
         Action opened,
         ChartSources charts,
+        NoticeMute mute,
+        Action openSettings,
         ILogger log)
     {
         InitializeComponent();
@@ -79,11 +89,16 @@ public partial class PopoverWindow : Window
         _chartText = ChartText.For(options.Language);
         _format = new UsageFormatter(options.Language);
         _tokens = new TokenUsageTable(charts.Pricing, options.Language);
-        _settings = store.Load();
+        _mute = mute;
+        _settings = store.Current;
+        store.Changed += OnSettingsChanged;
 
         Pin.IsChecked = _settings.PopoverPinned;
         UpdatePinToolTip();
         Settings.ToolTip = _text.Settings;
+        AutomationProperties.SetName(Settings, _text.Settings);
+        Settings.Click += (_, _) => openSettings();
+        (_muteRow, _muteSwitch) = MuteRow();
         Version.Text = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3);
 
         _daily.ModeClicked += () => ChangeDaily(_settings with
@@ -201,6 +216,7 @@ public partial class PopoverWindow : Window
         Status.Text = UsageDisplay.DescribeStatus(state, _options, now).Text;
         RenderContent(PopoverContent.Describe(state, _options, now));
         RenderCharts(tool, now);
+        RenderMute(tool, state);
     }
 
     private void RenderTabs()
@@ -272,6 +288,7 @@ public partial class PopoverWindow : Window
                 today,
                 _settings.DailyChartMode,
                 DailyUsageChart.NormalizeRange(_settings.DailyChartDays),
+                _settings.WeekStart,
                 _chartText,
                 _format);
             Body.Children.Add(_daily);
@@ -284,11 +301,54 @@ public partial class PopoverWindow : Window
         }
     }
 
-    private void ChangeDaily(AppSettings settings)
+    private void RenderMute(ToolId tool, ProviderState state)
     {
-        Save(settings);
-        Render();
+        if (!state.IsConfigured || state.Snapshot is null)
+        {
+            return;
+        }
+
+        _muteSwitch.IsChecked = _mute.IsMuted(tool, state);
+        Body.Children.Add(_muteRow);
     }
+
+    private (Grid Row, ToggleButton Switch) MuteRow()
+    {
+        var toggle = new ToggleButton { Style = (Style)FindResource("Switch"), VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(toggle, _text.MuteUntilReset);
+        toggle.Click += (_, _) =>
+        {
+            if (_selected is { } tool && _states.TryGetValue(tool, out var state))
+            {
+                _mute.Set(tool, state, toggle.IsChecked == true);
+            }
+        };
+        Grid.SetColumn(toggle, 1);
+
+        var row = new Grid { Margin = new Thickness(11, 2, 11, 8) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.Children.Add(new TextBlock
+        {
+            Text = _text.MuteUntilReset,
+            Style = (Style)FindResource("SmallText"),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        row.Children.Add(toggle);
+        return (row, toggle);
+    }
+
+    // The settings window and the popover share one store, a change from either shows here at once.
+    private void OnSettingsChanged(AppSettings settings)
+    {
+        _settings = settings;
+        if (IsVisible)
+        {
+            Render();
+        }
+    }
+
+    private void ChangeDaily(AppSettings settings) => Save(settings);
 
     private Grid Row(MeterDisplay meter)
     {
