@@ -6,12 +6,21 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using Microsoft.Extensions.Logging;
 using TokenWatch.App.Platform;
+using TokenWatch.Core.Charts;
 using TokenWatch.Core.Display;
 using TokenWatch.Core.Logging;
 using TokenWatch.Core.Models;
+using TokenWatch.Core.Parsing;
+using TokenWatch.Core.Pricing;
 using TokenWatch.Core.Storage;
 
 namespace TokenWatch.App.Views;
+
+// Local data behind the chart cards. Tokens exist for Claude only, the design defines no Codex logs.
+public sealed record ChartSources(
+    IReadOnlyDictionary<ToolId, UsageHistory> History,
+    Func<IReadOnlyDictionary<DateOnly, IReadOnlyDictionary<string, TokenUsage>>> ClaudeTokens,
+    PricingTable Pricing);
 
 public partial class PopoverWindow : Window
 {
@@ -26,11 +35,16 @@ public partial class PopoverWindow : Window
     private readonly PopoverToggle _toggle;
     private readonly Action _opened;
     private readonly ILogger _log;
+    private readonly ChartSources _charts;
+    private readonly ChartText _chartText;
+    private readonly UsageFormatter _format;
+    private readonly TokenUsageTable _tokens;
     private readonly Dictionary<ToolId, RadioButton> _tabs = [];
     private readonly ForegroundWatcher _foreground;
     private IReadOnlyDictionary<ToolId, ProviderState> _states = new Dictionary<ToolId, ProviderState>();
     private AppSettings _settings;
     private ToolId? _selected;
+    private string? _tokenModel;
     private ScreenPoint? _anchor;
     private bool _quitting;
 
@@ -39,6 +53,7 @@ public partial class PopoverWindow : Window
         SettingsStore store,
         TimeProvider clock,
         Action opened,
+        ChartSources charts,
         ILogger log)
     {
         InitializeComponent();
@@ -50,6 +65,10 @@ public partial class PopoverWindow : Window
         _toggle = new PopoverToggle(clock);
         _opened = opened;
         _log = log;
+        _charts = charts;
+        _chartText = ChartText.For(options.Language);
+        _format = new UsageFormatter(options.Language);
+        _tokens = new TokenUsageTable(charts.Pricing, options.Language);
         _settings = store.Load();
 
         Pin.IsChecked = _settings.PopoverPinned;
@@ -102,6 +121,7 @@ public partial class PopoverWindow : Window
     public void Open(ScreenPoint? anchor)
     {
         _anchor = anchor;
+        Scroller.ScrollToTop();
         Render();
         Show();
         Reposition();
@@ -156,6 +176,7 @@ public partial class PopoverWindow : Window
 
         Status.Text = UsageDisplay.DescribeStatus(state, _options, now).Text;
         RenderContent(PopoverContent.Describe(state, _options, now));
+        RenderCharts(tool, now);
     }
 
     private void RenderTabs()
@@ -178,12 +199,13 @@ public partial class PopoverWindow : Window
     private void Select(ToolId tool)
     {
         _selected = tool;
+        Scroller.ScrollToTop();
         Render();
     }
 
     private void RenderContent(TabContent content)
     {
-        Scroller.ScrollToTop();
+        // Keeps the scroll position, a refresh must not jump away from a chart being read.
         Body.Children.Clear();
 
         if (content.Hint is { } hint)
@@ -210,6 +232,54 @@ public partial class PopoverWindow : Window
         {
             Body.Children.Add(Row(meter));
         }
+    }
+
+    private void RenderCharts(ToolId tool, DateTimeOffset now)
+    {
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, _options.TimeZone).DateTime);
+
+        if (_charts.History.TryGetValue(tool, out var history))
+        {
+            var rate = new UsageRateCard();
+            rate.Show(UsageRateChart.Describe(history.RatePoints, now), _chartText, _format);
+            Body.Children.Add(rate);
+
+            var daily = new DailyUsageCard();
+            daily.Show(
+                history.Days,
+                today,
+                _settings.DailyChartMode,
+                DailyUsageChart.NormalizeRange(_settings.DailyChartDays),
+                _chartText,
+                _format);
+            daily.ModeClicked += () => ChangeDaily(_settings with
+            {
+                DailyChartMode = _settings.DailyChartMode == DailyChartMode.Trend ? DailyChartMode.Grid : DailyChartMode.Trend,
+            });
+            daily.RangeClicked += () => ChangeDaily(_settings with
+            {
+                DailyChartDays = DailyUsageChart.NextRange(_settings.DailyChartDays),
+            });
+            Body.Children.Add(daily);
+        }
+
+        if (tool == ToolId.Claude)
+        {
+            var tokens = new TokenUsageCard();
+            tokens.Show(_tokens.Describe(_charts.ClaudeTokens(), today, _tokenModel), _chartText);
+            tokens.ModelClicked += model =>
+            {
+                _tokenModel = _tokenModel == model ? null : model;
+                Render();
+            };
+            Body.Children.Add(tokens);
+        }
+    }
+
+    private void ChangeDaily(AppSettings settings)
+    {
+        Save(settings);
+        Render();
     }
 
     private Grid Row(MeterDisplay meter)
@@ -273,14 +343,16 @@ public partial class PopoverWindow : Window
 
     private void UpdatePinToolTip() => Pin.ToolTip = Pinned ? _text.Unpin : _text.Pin;
 
-    private void SavePosition()
+    private void SavePosition() => Save(_settings with
     {
-        _settings = _settings with
-        {
-            PopoverPinned = Pinned,
-            PopoverLeft = Left + ShadowMargin,
-            PopoverBottom = Top + ActualHeight - ShadowMargin,
-        };
+        PopoverPinned = Pinned,
+        PopoverLeft = Left + ShadowMargin,
+        PopoverBottom = Top + ActualHeight - ShadowMargin,
+    });
+
+    private void Save(AppSettings settings)
+    {
+        _settings = settings;
 
         try
         {
@@ -288,7 +360,7 @@ public partial class PopoverWindow : Window
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // Losing the pinned position must not end the app.
+            // Losing the pinned position or a chart choice must not end the app.
             _log.LogWarning("Settings not saved: {Error}", LogSafety.Describe(exception));
         }
     }

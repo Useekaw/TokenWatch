@@ -23,7 +23,8 @@ public sealed record ChartText(
     string FilterHint,
     Func<int, string> RangeDays,
     Func<string, string> TodayValue,
-    Func<string, string> SpanLast)
+    Func<string, string> SpanLast,
+    Func<DateOnly, string> DayLabel)
 {
     private static readonly ChartText German = new(
         RateTitle: "Tempo-Verlauf",
@@ -45,7 +46,8 @@ public sealed record ChartText(
         FilterHint: "Klick filtert nach Modell",
         RangeDays: days => $"{days} T.",
         TodayValue: value => $"heute {value}",
-        SpanLast: span => $"letzte {span}");
+        SpanLast: span => $"letzte {span}",
+        DayLabel: day => $"{day.Day:00}.{day.Month:00}.");
 
     private static readonly ChartText English = new(
         RateTitle: "Pace history",
@@ -67,7 +69,8 @@ public sealed record ChartText(
         FilterHint: "Click to filter by model",
         RangeDays: days => $"{days}d",
         TodayValue: value => $"today {value}",
-        SpanLast: span => $"last {span}");
+        SpanLast: span => $"last {span}",
+        DayLabel: day => $"{day.Month}/{day.Day}");
 
     public static ChartText For(Language language) => language == Language.English ? English : German;
 

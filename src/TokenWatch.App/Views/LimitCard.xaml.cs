@@ -31,7 +31,7 @@ public partial class LimitCard : UserControl
         LayoutBar();
     }
 
-    private static string ResourceKeyFor(UsageBand band) => band switch
+    internal static string ResourceKeyFor(UsageBand band) => band switch
     {
         UsageBand.Low => "StatusLow",
         UsageBand.Moderate => "StatusModerate",

@@ -1,0 +1,31 @@
+<UserControl x:Class="TokenWatch.App.Views.DailyUsageCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Margin="0,0,0,12">
+    <Border Background="{DynamicResource CardFill}"
+            BorderBrush="{DynamicResource CardStroke}"
+            BorderThickness="1"
+            CornerRadius="14"
+            Padding="11,10">
+        <StackPanel>
+            <Grid Margin="0,0,0,6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="Mode" Style="{StaticResource BarButton}" Padding="6,2" Margin="0,0,5,0" Click="OnModeClicked">
+                    <TextBlock x:Name="ModeText" Style="{StaticResource SmallText}" />
+                </Button>
+                <TextBlock x:Name="Title" Grid.Column="1" Style="{StaticResource BaseText}" VerticalAlignment="Center" />
+                <TextBlock x:Name="TodayValue" Grid.Column="2" Style="{StaticResource SmallText}" VerticalAlignment="Center" Margin="6,0" />
+                <Button x:Name="Range" Grid.Column="3" Style="{StaticResource BarButton}" Padding="6,2" Click="OnRangeClicked">
+                    <TextBlock x:Name="RangeText" Style="{StaticResource SmallText}" />
+                </Button>
+            </Grid>
+            <TextBlock x:Name="Hint" Style="{StaticResource SmallText}" Foreground="{DynamicResource TertiaryText}" />
+            <Canvas x:Name="Plot" Height="64" ClipToBounds="True" SizeChanged="OnPlotSized" />
+        </StackPanel>
+    </Border>
+</UserControl>

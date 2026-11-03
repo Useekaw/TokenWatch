@@ -10,6 +10,8 @@ using TokenWatch.App.Views;
 using TokenWatch.Core.Display;
 using TokenWatch.Core.Logging;
 using TokenWatch.Core.Models;
+using TokenWatch.Core.Parsing;
+using TokenWatch.Core.Pricing;
 using TokenWatch.Core.Providers;
 using TokenWatch.Core.Scheduling;
 using TokenWatch.Core.Storage;
@@ -35,6 +37,7 @@ public partial class App : Application
     private ILogger _log = Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
     private HttpClient? _http;
     private UsageCoordinator? _coordinator;
+    private ClaudeLogScanner? _scanner;
     private Task? _run;
     private ThemeManager? _theme;
     private TrayHost? _tray;
@@ -79,6 +82,14 @@ public partial class App : Application
         };
 
         var context = new ProviderContext(_http, paths, _clock) { Log = _logs.CreateLogger("TokenWatch.Providers") };
+        if (fake is not null)
+        {
+            // Before the history loads, so the charts start from the seeded files.
+            FakeData.Seed(paths, _clock.GetUtcNow(), _options.TimeZone);
+        }
+
+        // The fake mode reads its own sample logs, never the real ones.
+        _scanner = new ClaudeLogScanner(fake is null ? context : context with { ConfigDirectory = FakeData.ClaudeHome(paths) });
         var providers = Providers(fake);
         _coordinator = new UsageCoordinator(providers, context, new SnapshotCache(paths), _options.Language);
         foreach (var provider in providers)
@@ -89,7 +100,14 @@ public partial class App : Application
         _theme = new ThemeManager(this);
 
         var coordinator = _coordinator;
-        _popover = new PopoverWindow(_options, new SettingsStore(paths), _clock, coordinator.PopoverOpened, _log);
+        var scanner = _scanner;
+        _popover = new PopoverWindow(
+            _options,
+            new SettingsStore(paths),
+            _clock,
+            coordinator.PopoverOpened,
+            new ChartSources(_history, () => scanner.Days, PricingTable.LoadEmbedded()),
+            _log);
         _tray = new TrayHost(
             ShellText.For(_options.Language),
             () => _popover.Toggle(ScreenInfo.Cursor()),
@@ -107,11 +125,13 @@ public partial class App : Application
 
         coordinator.Updated += states => Dispatcher.BeginInvoke(() => OnUpdated(states));
         _run = Task.Run(() => coordinator.RunAsync(_stop.Token));
+        ScanTokens();
 
         _redraw = new DispatcherTimer { Interval = RedrawInterval };
         _redraw.Tick += (_, _) =>
         {
             _pauses.Check();
+            ScanTokens();
             Redraw();
         };
         _redraw.Start();
@@ -180,6 +200,31 @@ public partial class App : Application
         }
 
         Show(states, now);
+    }
+
+    // The scanner throttles itself to its interval, a call between scans returns at once.
+    private async void ScanTokens()
+    {
+        if (_scanner is not { } scanner)
+        {
+            return;
+        }
+
+        try
+        {
+            if (await scanner.ScanIfDueAsync(_stop.Token))
+            {
+                Redraw();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Shutting down.
+        }
+        catch (Exception exception)
+        {
+            _log.LogWarning("Log scan failed: {Error}", LogSafety.Describe(exception));
+        }
     }
 
     private void Redraw()
