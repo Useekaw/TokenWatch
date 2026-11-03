@@ -64,19 +64,18 @@ public sealed class Notifier
     public Notice Test() => new(null, NoticeKind.Test, "TokenWatch", _text.TestBody);
 
     public bool IsMuted(ToolId tool, ProviderState? state, DateTimeOffset now) =>
-        _state.Mutes.TryGetValue(tool, out var mute) && !Ended(mute, state?.Snapshot, now);
+        _state.Mutes.TryGetValue(tool, out var mute) && !mute.Ended(state?.Snapshot, now);
 
     // Until the reset of the meter the tray shows for this tool.
     public void Mute(ToolId tool, ProviderState? state)
     {
-        var snapshot = state?.Snapshot;
-        _state.Mutes[tool] = new ToolMute(ResetOf(snapshot, snapshot?.TrayMeterId)) { MeterId = snapshot?.TrayMeterId };
+        _state.Mutes[tool] = ResetHold.Start(state?.Snapshot);
         Save();
     }
 
     public void Mute(ToolId tool, DateTimeOffset? until)
     {
-        _state.Mutes[tool] = new ToolMute(until);
+        _state.Mutes[tool] = new ResetHold(until);
         Save();
     }
 
@@ -87,14 +86,6 @@ public sealed class Notifier
             Save();
         }
     }
-
-    private static DateTimeOffset? ResetOf(ProviderUsageSnapshot? snapshot, string? meterId) =>
-        snapshot?.Meters.FirstOrDefault(meter => meter.Id == meterId)?.ResetAt;
-
-    // A reset time far past the end means the window changed before the clock got there.
-    private static bool Ended(ToolMute mute, ProviderUsageSnapshot? snapshot, DateTimeOffset now) =>
-        mute.Until is { } until
-        && (now >= until || ResetOf(snapshot, mute.MeterId ?? snapshot?.TrayMeterId) > until + SameWindow);
 
     private static int[] Steps(ThresholdMode mode) => mode == ThresholdMode.EveryTen ? EveryTen : SeventyNinety;
 
@@ -184,7 +175,7 @@ public sealed class Notifier
             return false;
         }
 
-        if (!Ended(mute, snapshot, now))
+        if (!mute.Ended(snapshot, now))
         {
             return true;
         }

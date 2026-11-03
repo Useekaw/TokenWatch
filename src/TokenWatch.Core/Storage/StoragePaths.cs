@@ -10,6 +10,8 @@ public sealed record StoragePaths(string Root)
 
     public string Snapshots => Path.Combine(Root, "snapshots.json");
 
+    public string ReadoutHolds => Path.Combine(Root, "readout-holds.json");
+
     public string ClaudeTokenGate => Path.Combine(Root, "claude-token-gate.json");
 
     public string ClaudeParseCache => Path.Combine(Root, "parsecache-claude.json");

@@ -34,7 +34,7 @@ public sealed class NoticeState
     // Keyed by tool and meter id, e.g. "Claude/five_hour".
     public Dictionary<string, MeterNotices> Meters { get; init; } = [];
 
-    public Dictionary<ToolId, ToolMute> Mutes { get; init; } = [];
+    public Dictionary<ToolId, ResetHold> Mutes { get; init; } = [];
 }
 
 public sealed class MeterNotices
@@ -53,13 +53,6 @@ public sealed class ThresholdNotice
     public DateTimeOffset? FiredAt { get; set; }
 
     public DateTimeOffset? BelowSince { get; set; }
-}
-
-// Without a reset time the tool stays muted until switched back on.
-// The meter is kept, so a change of the tray meter does not end muting.
-public sealed record ToolMute(DateTimeOffset? Until)
-{
-    public string? MeterId { get; init; }
 }
 
 public sealed class ThresholdStore(StoragePaths paths)

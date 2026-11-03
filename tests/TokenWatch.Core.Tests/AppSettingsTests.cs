@@ -125,6 +125,83 @@ public sealed class AppSettingsTests : IDisposable
     }
 
     [Fact]
+    public void Q8_defaults_dock_the_readout_with_pace()
+    {
+        var settings = new AppSettings();
+
+        Assert.True(settings.ReadoutEnabled);
+        Assert.True(settings.ReadoutDocked);
+        Assert.Equal(ReadoutMode.FiveHourPace, settings.ReadoutMode);
+        Assert.False(settings.ReadoutCompact);
+        Assert.False(settings.ReadoutUltraCompact);
+        Assert.False(settings.ReadoutMonochrome);
+        Assert.Equal(ReadoutTextSize.Normal, settings.ReadoutTextSize);
+        Assert.False(settings.ReadoutShowRemaining);
+        Assert.Null(settings.ReadoutLeft);
+        Assert.Null(settings.ReadoutTop);
+    }
+
+    [Fact]
+    public void Q8_settings_survive_a_round_trip()
+    {
+        var store = new SettingsStore(_paths);
+        var settings = new AppSettings
+        {
+            ReadoutEnabled = false,
+            ReadoutDocked = false,
+            ReadoutMode = ReadoutMode.FiveHourWeek,
+            ReadoutCompact = true,
+            ReadoutUltraCompact = true,
+            ReadoutMonochrome = true,
+            ReadoutTextSize = ReadoutTextSize.Large,
+            ReadoutShowRemaining = true,
+            ReadoutLeft = 400,
+            ReadoutTop = 300.5,
+        };
+
+        store.Save(settings);
+
+        Assert.Equal(settings, new SettingsStore(_paths).Load());
+    }
+
+    [Fact]
+    public void Settings_from_before_q8_get_the_docked_readout()
+    {
+        var settings = LoadFrom("""{ "PopoverPinned": true, "HotkeyEnabled": true }""");
+
+        Assert.True(settings.ReadoutEnabled);
+        Assert.True(settings.ReadoutDocked);
+        Assert.True(settings.HotkeyEnabled);
+    }
+
+    [Fact]
+    public void Broken_readout_fields_fall_back_alone()
+    {
+        var settings = LoadFrom(
+            """{ "ReadoutMode": "Sideways", "ReadoutTextSize": 9, "ReadoutDocked": "yes", "ReadoutLeft": "far", "ReadoutCompact": true }""");
+
+        Assert.Equal(ReadoutMode.FiveHourPace, settings.ReadoutMode);
+        Assert.Equal(ReadoutTextSize.Normal, settings.ReadoutTextSize);
+        Assert.True(settings.ReadoutDocked);
+        Assert.Null(settings.ReadoutLeft);
+        Assert.True(settings.ReadoutCompact);
+    }
+
+    [Fact]
+    public void Readout_options_come_from_the_settings()
+    {
+        var options = ReadoutOptions.From(new AppSettings
+        {
+            ReadoutMode = ReadoutMode.Week,
+            ReadoutCompact = true,
+            ReadoutUltraCompact = true,
+            ReadoutShowRemaining = true,
+        });
+
+        Assert.Equal(new ReadoutOptions(ReadoutMode.Week, true, true, true), options);
+    }
+
+    [Fact]
     public void A_field_of_the_wrong_type_falls_back_alone()
     {
         var settings = LoadFrom("""{ "PopoverPinned": true, "DailyChartDays": "many", "WeekStart": "Sunday" }""");

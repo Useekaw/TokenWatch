@@ -18,6 +18,16 @@ public sealed record AppSettings
     public ThresholdMode ThresholdMode { get; init; } = ThresholdMode.SeventyNinety;
     public bool ResetNotice { get; init; } = true;
     public bool UnderUseNotice { get; init; }
+    public bool ReadoutEnabled { get; init; } = true;
+    public bool ReadoutDocked { get; init; } = true;
+    public ReadoutMode ReadoutMode { get; init; } = ReadoutMode.FiveHourPace;
+    public bool ReadoutCompact { get; init; }
+    public bool ReadoutUltraCompact { get; init; }
+    public bool ReadoutMonochrome { get; init; }
+    public ReadoutTextSize ReadoutTextSize { get; init; } = ReadoutTextSize.Normal;
+    public bool ReadoutShowRemaining { get; init; }
+    public double? ReadoutLeft { get; init; }
+    public double? ReadoutTop { get; init; }
 }
 
 // One instance per app, so the popover and the settings window never overwrite each other's changes.
