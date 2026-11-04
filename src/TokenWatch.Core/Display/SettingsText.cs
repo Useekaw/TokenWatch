@@ -63,6 +63,12 @@ public sealed record SettingsText(
     string TokenStored,
     string TokenNotStored,
     string TokenNotSaved,
+    string StartWithWindows,
+    string StartWithWindowsHint,
+    string StartBlockedHint,
+    string Version,
+    string TrayNumbers,
+    string TrayNumbersHint,
     Func<SignInSource, string> Source)
 {
     private static readonly SettingsText German = new(
@@ -126,6 +132,12 @@ public sealed record SettingsText(
         TokenStored: "Ein Token ist gespeichert.",
         TokenNotStored: "Kein Token gespeichert.",
         TokenNotSaved: "Token konnte nicht gespeichert werden.",
+        StartWithWindows: "Mit Windows starten",
+        StartWithWindowsHint: "Startet TokenWatch bei der Anmeldung aus diesem Ordner. Nach dem Verschieben einmal von Hand starten.",
+        StartBlockedHint: "Im Task-Manager unter „Autostart-Apps“ deaktiviert. Windows startet TokenWatch erst, wenn es dort wieder aktiviert ist.",
+        Version: "Version",
+        TrayNumbers: "Zahlen im Tray",
+        TrayNumbersHint: "Ein Icon mit dem Prozentwert je Tool. Aus: nur das Programm-Icon.",
         Source: source => source switch
         {
             SignInSource.ClaudeFile => "Claude Code (~/.claude/.credentials.json)",
@@ -199,6 +211,12 @@ public sealed record SettingsText(
         TokenStored: "A token is stored.",
         TokenNotStored: "No token stored.",
         TokenNotSaved: "Token could not be saved.",
+        StartWithWindows: "Start with Windows",
+        StartWithWindowsHint: "Starts TokenWatch from this folder when you sign in. After moving it, start it once by hand.",
+        StartBlockedHint: "Disabled in Task Manager under startup apps. Windows starts TokenWatch only once it is enabled there again.",
+        Version: "Version",
+        TrayNumbers: "Numbers in the tray",
+        TrayNumbersHint: "One icon with the percentage per tool. Off: only the program icon.",
         Source: source => source switch
         {
             SignInSource.ClaudeFile => "Claude Code (~/.claude/.credentials.json)",

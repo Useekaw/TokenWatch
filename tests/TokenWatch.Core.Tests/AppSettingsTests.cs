@@ -278,6 +278,45 @@ public sealed class AppSettingsTests : IDisposable
         Assert.Equal(WorkDays.All, new AppSettings().WorkDays);
 
     [Fact]
+    public void Autostart_is_off_and_tray_numbers_are_on_by_default()
+    {
+        var settings = new AppSettings();
+
+        Assert.False(settings.StartWithWindows);
+        Assert.True(settings.TrayNumbers);
+    }
+
+    [Fact]
+    public void Older_files_without_the_new_fields_keep_the_defaults()
+    {
+        var settings = LoadFrom("""{ "PopoverPinned": true }""");
+
+        Assert.False(settings.StartWithWindows);
+        Assert.True(settings.TrayNumbers);
+    }
+
+    [Fact]
+    public void Broken_autostart_and_tray_fields_fall_back_alone()
+    {
+        var settings = LoadFrom("""{ "StartWithWindows": "yes", "TrayNumbers": null, "PopoverPinned": true }""");
+
+        Assert.False(settings.StartWithWindows);
+        Assert.True(settings.TrayNumbers);
+        Assert.True(settings.PopoverPinned);
+    }
+
+    [Fact]
+    public void Autostart_and_tray_fields_survive_a_round_trip()
+    {
+        var store = new SettingsStore(_paths);
+        var settings = new AppSettings { StartWithWindows = true, TrayNumbers = false };
+
+        store.Save(settings);
+
+        Assert.Equal(settings, new SettingsStore(_paths).Load());
+    }
+
+    [Fact]
     public void Work_days_survive_a_round_trip()
     {
         var store = new SettingsStore(_paths);

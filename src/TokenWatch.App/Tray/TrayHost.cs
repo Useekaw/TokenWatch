@@ -2,18 +2,33 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using H.NotifyIcon;
 using H.NotifyIcon.Core;
+using TokenWatch.App.Platform;
 using TokenWatch.Core.Display;
 using TokenWatch.Core.Models;
 using TokenWatch.Core.Notifications;
 
 namespace TokenWatch.App.Tray;
 
-internal sealed class TrayHost(ShellText text, Action open, Action openSettings, Action quit) : IDisposable
+internal sealed class TrayHost(ShellText text, string exePath, Action open, Action openSettings, Action quit) : IDisposable
 {
     private readonly Dictionary<ToolId, TaskbarIcon> _icons = [];
+    private TaskbarIcon? _app;
+    private (bool Warning, double Scale)? _appLook;
 
-    public void Show(IReadOnlyList<TrayIconModel> models, bool taskbarIsLight)
+    // The program icon comes first, so it is also the first one Windows sees after a start.
+    public void Show(AppIconModel app, IReadOnlyList<TrayIconModel> models, bool taskbarIsLight)
     {
+        _app ??= Create(TrayIconIds.App(exePath));
+        _app.ToolTipText = app.ToolTip;
+        // Drawn again only when the warning or the scale changes, the image itself never does.
+        var look = (app.ShowsWarning, ScreenInfo.Scale);
+        if (_appLook != look)
+        {
+            using var appImage = TrayIconRenderer.RenderApp(app.ShowsWarning);
+            _app.UpdateIcon(appImage);
+            _appLook = look;
+        }
+
         foreach (var gone in _icons.Keys.Except(models.Select(model => model.Tool)).ToList())
         {
             _icons[gone].Dispose();
@@ -24,7 +39,7 @@ internal sealed class TrayHost(ShellText text, Action open, Action openSettings,
         {
             if (!_icons.TryGetValue(model.Tool, out var icon))
             {
-                icon = Create(model.Tool);
+                icon = Create(TrayIconIds.For(exePath, model.Tool));
                 _icons[model.Tool] = icon;
             }
 
@@ -34,11 +49,11 @@ internal sealed class TrayHost(ShellText text, Action open, Action openSettings,
         }
     }
 
-    // Windows 11 shows the balloon of a tray icon as a toast. Every notice goes through the first icon,
-    // so one tool does not depend on which icons are visible.
+    // Windows 11 shows the balloon of a tray icon as a toast. Every notice goes through the program icon,
+    // which is always there.
     public bool Notify(Notice notice)
     {
-        if (_icons.OrderBy(pair => pair.Key).Select(pair => pair.Value).FirstOrDefault() is not { } icon)
+        if (_app is not { } icon)
         {
             return false;
         }
@@ -61,7 +76,7 @@ internal sealed class TrayHost(ShellText text, Action open, Action openSettings,
     // A closed menu is outside any window tree, so a theme change does not reach it.
     public void RebuildMenus()
     {
-        foreach (var icon in _icons.Values)
+        foreach (var icon in _icons.Values.Append(_app).OfType<TaskbarIcon>())
         {
             icon.ContextMenu = Menu();
         }
@@ -75,14 +90,16 @@ internal sealed class TrayHost(ShellText text, Action open, Action openSettings,
         }
 
         _icons.Clear();
+        _app?.Dispose();
+        _app = null;
     }
 
-    private TaskbarIcon Create(ToolId tool)
+    private TaskbarIcon Create(Guid id)
     {
         var icon = new TaskbarIcon
         {
             // The tray identifies icons by this id, stable ids keep their place across starts.
-            Id = IconId(tool),
+            Id = id,
             NoLeftClickDelay = true,
             ContextMenu = Menu(),
         };
@@ -90,13 +107,6 @@ internal sealed class TrayHost(ShellText text, Action open, Action openSettings,
         icon.ForceCreate(enablesEfficiencyMode: false);
         return icon;
     }
-
-    private static Guid IconId(ToolId tool) => tool switch
-    {
-        ToolId.Claude => new Guid("6f0f2c1e-7f0a-4e55-9d3b-0a4f5c1d1a01"),
-        ToolId.Codex => new Guid("6f0f2c1e-7f0a-4e55-9d3b-0a4f5c1d1a02"),
-        _ => new Guid("6f0f2c1e-7f0a-4e55-9d3b-0a4f5c1d1a03"),
-    };
 
     private ContextMenu Menu()
     {

@@ -145,12 +145,107 @@ public class TrayDisplayTests
     }
 
     [Fact]
-    public void With_nothing_configured_the_first_tool_keeps_one_icon()
+    public void With_nothing_configured_the_first_tool_keeps_one_readout_segment()
     {
         var states = States(
             State(ToolId.Codex, null, null, configured: false),
             State(ToolId.Claude, null, null, configured: false));
 
         Assert.Equal([ToolId.Claude], TrayDisplay.VisibleTools(states));
+    }
+
+    [Fact]
+    public void Number_icons_are_the_configured_tools_in_order()
+    {
+        var states = States(
+            State(ToolId.Copilot, null, null),
+            State(ToolId.Codex, null, null, configured: false),
+            State(ToolId.Claude, null, null));
+
+        Assert.Equal([ToolId.Claude, ToolId.Copilot], TrayDisplay.NumberTools(states, shown: true));
+    }
+
+    [Fact]
+    public void Number_icons_switched_off_leave_none() =>
+        Assert.Empty(TrayDisplay.NumberTools(States(State(ToolId.Claude, null, null)), shown: false));
+
+    [Fact]
+    public void Without_any_configured_tool_there_is_no_number_icon()
+    {
+        var states = States(State(ToolId.Claude, null, null, configured: false));
+
+        Assert.Empty(TrayDisplay.NumberTools(states, shown: true));
+    }
+
+    [Fact]
+    public void App_icon_tool_tip_names_the_version_and_the_short_values()
+    {
+        var states = States(
+            State(ToolId.Codex, null, RefreshOutcomeKind.Failed),
+            State(ToolId.Claude, Snapshot(Percent(41.6, 50))));
+
+        var model = TrayDisplay.AppIcon(states, De, Now, "1.0.0", numbersShown: true);
+
+        Assert.Equal("TokenWatch 1.0.0\nClaude: 42%\nCodex: –", model.ToolTip);
+    }
+
+    [Fact]
+    public void App_icon_tool_tip_names_a_missing_sign_in()
+    {
+        var states = States(State(ToolId.Claude, null, RefreshOutcomeKind.NeedsCredential));
+
+        var model = TrayDisplay.AppIcon(states, De, Now, "1.0.0", numbersShown: true);
+
+        Assert.Equal("TokenWatch 1.0.0\nClaude: Anmeldung fehlt", model.ToolTip);
+    }
+
+    [Fact]
+    public void App_icon_has_no_warning_while_number_icons_show_it()
+    {
+        var states = States(
+            State(ToolId.Claude, Snapshot(Percent(40, 50))),
+            State(ToolId.Codex, null, RefreshOutcomeKind.NeedsCredential));
+
+        Assert.False(TrayDisplay.AppIcon(states, De, Now, "1.0.0", numbersShown: true).ShowsWarning);
+    }
+
+    [Fact]
+    public void App_icon_takes_the_warning_when_number_icons_are_off()
+    {
+        var states = States(
+            State(ToolId.Claude, Snapshot(Percent(40, 50))),
+            State(ToolId.Codex, null, RefreshOutcomeKind.NeedsCredential));
+
+        Assert.True(TrayDisplay.AppIcon(states, De, Now, "1.0.0", numbersShown: false).ShowsWarning);
+    }
+
+    [Fact]
+    public void App_icon_ignores_unconfigured_tools_when_another_is_configured()
+    {
+        var states = States(
+            State(ToolId.Claude, Snapshot(Percent(40, 50))),
+            State(ToolId.Codex, null, null, configured: false));
+
+        Assert.False(TrayDisplay.AppIcon(states, De, Now, "1.0.0", numbersShown: false).ShowsWarning);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void App_icon_warns_when_nothing_is_configured(bool numbersShown)
+    {
+        var states = States(
+            State(ToolId.Claude, null, null, configured: false),
+            State(ToolId.Codex, null, null, configured: false));
+
+        Assert.True(TrayDisplay.AppIcon(states, De, Now, "1.0.0", numbersShown).ShowsWarning);
+    }
+
+    [Fact]
+    public void App_icon_without_warnings_stays_plain_with_numbers_off()
+    {
+        var states = States(State(ToolId.Claude, Snapshot(Percent(40, 50))));
+
+        Assert.False(TrayDisplay.AppIcon(states, De, Now, "1.0.0", numbersShown: false).ShowsWarning);
     }
 }
