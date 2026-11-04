@@ -6,6 +6,7 @@
         MinWidth="460"
         MinHeight="360"
         Background="{DynamicResource PopoverBackground}"
+        Icon="/Assets/tokenwatch.ico"
         WindowStartupLocation="CenterScreen">
     <Grid>
         <Grid.ColumnDefinitions>

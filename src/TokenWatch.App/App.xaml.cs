@@ -167,6 +167,7 @@ public partial class App : Application
             _log);
         _tray = new TrayHost(
             ShellText.For(_options.Language),
+            AppInfo.ExePath,
             () => _popover.Toggle(ScreenInfo.Cursor()),
             OpenSettings,
             Shutdown);
@@ -187,6 +188,13 @@ public partial class App : Application
         settings.Changed += current => _options = _options with { WorkWeek = current.WorkWeek(_options.TimeZone) };
         settings.Changed += current => coordinator.SetDisabled(current.DisabledTools());
         settings.Changed += _ => Redraw();
+        // A fake run never touches the Run key, its settings live apart from the real ones.
+        if (fake is null)
+        {
+            UpdateAutostart(settings.Current);
+            settings.Changed += UpdateAutostart;
+        }
+
         _pauses = new PauseWatcher(coordinator, _log);
 
         Redraw();
@@ -340,6 +348,8 @@ public partial class App : Application
                         copilot.Forget();
                         _coordinator?.Wake();
                     }),
+                AppInfo.Version,
+                AutostartRegistry.IsBlocked,
                 _log);
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         }
@@ -373,6 +383,10 @@ public partial class App : Application
 
         _log.LogInformation("Hotkey enabled: {Enabled}", settings.HotkeyEnabled);
     }
+
+    // Checked at every start, so a moved or replaced folder fixes the path. Unchanged values write nothing.
+    private void UpdateAutostart(AppSettings settings) =>
+        AutostartRegistry.Apply(settings.StartWithWindows, AppInfo.ExePath, _log);
 
     // The scanner throttles itself to its interval, a call between scans returns at once.
     private async void ScanTokens()
@@ -409,11 +423,13 @@ public partial class App : Application
 
     private void Show(IReadOnlyDictionary<ToolId, ProviderState> states, DateTimeOffset now)
     {
-        var models = TrayDisplay.VisibleTools(states)
+        var numbers = _settings?.Current.TrayNumbers ?? true;
+        var models = TrayDisplay.NumberTools(states, numbers)
             .Select(tool => TrayDisplay.Describe(states[tool], _options, now))
             .ToList();
+        var app = TrayDisplay.AppIcon(states, _options, now, AppInfo.Version, numbers);
 
-        _tray?.Show(models, _theme?.TaskbarIsLight ?? false);
+        _tray?.Show(app, models, _theme?.TaskbarIsLight ?? false);
         _popover?.Update(states);
         ShowReadout(states, now);
     }

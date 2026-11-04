@@ -35,6 +35,8 @@ public sealed record AppSettings
     public bool CodexEnabled { get; init; } = true;
     public bool CopilotEnabled { get; init; } = true;
     public WorkDays WorkDays { get; init; } = WorkDays.All;
+    public bool StartWithWindows { get; init; }
+    public bool TrayNumbers { get; init; } = true;
 
     // Up to Q11a the readout had six modes and two compact switches. Read once, never written again.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

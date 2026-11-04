@@ -59,6 +59,41 @@ internal static class TrayIconRenderer
         return ToIcon(bitmap, pixels);
     }
 
+    private static readonly Uri AppIconSource = new("pack://application:,,,/Assets/tokenwatch.ico");
+
+    // The program icon at the size of the tray, with the warning triangle in the lower right corner if needed.
+    public static DrawingIcon RenderApp(bool showsWarning)
+    {
+        var scale = ScreenInfo.Scale;
+        var pixels = (int)Math.Round(Grid * scale);
+        var visual = new DrawingVisual();
+        RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.HighQuality);
+
+        using (var context = visual.RenderOpen())
+        {
+            context.DrawImage(AppFrame(pixels), new Rect(0, 0, pixels, pixels));
+            if (showsWarning)
+            {
+                context.PushTransform(new TranslateTransform(pixels * 0.4, pixels * 0.4));
+                context.PushTransform(new ScaleTransform(pixels * 0.6 / Grid, pixels * 0.6 / Grid));
+                DrawWarning(context, scale);
+            }
+        }
+
+        var bitmap = new RenderTargetBitmap(pixels, pixels, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(visual);
+        return ToIcon(bitmap, pixels);
+    }
+
+    // The smallest frame of the ICO that is not smaller than the tray icon.
+    private static BitmapFrame AppFrame(int pixels)
+    {
+        var decoder = new IconBitmapDecoder(AppIconSource, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+        return decoder.Frames
+            .OrderBy(frame => frame.PixelWidth < pixels ? int.MaxValue : frame.PixelWidth)
+            .First();
+    }
+
     private static SolidColorBrush Frozen(byte red, byte green, byte blue)
     {
         var brush = new SolidColorBrush(Color.FromRgb(red, green, blue));

@@ -20,6 +20,13 @@
     <!-- Windows names the sender of a toast after the file description. -->
     <AssemblyTitle>TokenWatch</AssemblyTitle>
     <Product>TokenWatch</Product>
+    <ApplicationIcon>Assets\tokenwatch.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The SVG is the source, the ICO is rendered from it once and checked in. -->
+    <Resource Include="Assets\tokenwatch.ico" />
+    <None Remove="Assets\tokenwatch.svg" />
+  </ItemGroup>
 
 </Project>

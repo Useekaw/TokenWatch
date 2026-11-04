@@ -31,6 +31,8 @@ public partial class SettingsWindow : Window
     private readonly Action _sendTest;
     private readonly Func<bool> _appsLight;
     private readonly SignIns _signIns;
+    private readonly string _version;
+    private readonly Func<bool> _autostartBlocked;
     private readonly ILogger _log;
     private Func<UIElement>? _shown;
 
@@ -40,6 +42,8 @@ public partial class SettingsWindow : Window
         Action sendTest,
         Func<bool> appsLight,
         SignIns signIns,
+        string version,
+        Func<bool> autostartBlocked,
         ILogger log)
     {
         InitializeComponent();
@@ -49,6 +53,8 @@ public partial class SettingsWindow : Window
         _sendTest = sendTest;
         _appsLight = appsLight;
         _signIns = signIns;
+        _version = version;
+        _autostartBlocked = autostartBlocked;
         _log = log;
         Title = $"TokenWatch – {_text.Title}";
 
@@ -124,7 +130,16 @@ public partial class SettingsWindow : Window
                 Column(_text.WorkDays, Days(settings.WorkDays), hint: _text.WorkDaysHint),
                 Row(_text.Pin, _text.PinHint, Switch(
                     settings.PopoverPinned,
-                    on => Change(current => current with { PopoverPinned = on })))));
+                    on => Change(current => current with { PopoverPinned = on })))),
+            Group(Row(
+                _text.StartWithWindows,
+                settings.StartWithWindows && _autostartBlocked() ? _text.StartBlockedHint : _text.StartWithWindowsHint,
+                Switch(settings.StartWithWindows, on =>
+                {
+                    Change(current => current with { StartWithWindows = on });
+                    Refresh();
+                }))),
+            Wrapped($"{_text.Version} {_version}", "SmallText"));
     }
 
     private UIElement Display()
@@ -134,6 +149,9 @@ public partial class SettingsWindow : Window
 
         return Body(
             _text.Display,
+            Group(Row(_text.TrayNumbers, _text.TrayNumbersHint, Switch(
+                settings.TrayNumbers,
+                value => Change(current => current with { TrayNumbers = value })))),
             Group(
                 Row(_text.ShowReadout, _text.ShowReadoutHint, Switch(on, value =>
                 {
