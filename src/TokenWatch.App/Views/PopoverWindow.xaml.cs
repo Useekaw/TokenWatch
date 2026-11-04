@@ -119,7 +119,14 @@ public partial class PopoverWindow : Window
         Panel.PreviewMouseLeftButtonDown += OnDragPress;
         Panel.PreviewMouseMove += OnDragMove;
         Panel.PreviewMouseLeftButtonUp += OnDragEnd;
-        Panel.LostMouseCapture += (_, _) => EndDrag(save: _dragging);
+        // The event bubbles: taking the capture from a child raises it here too, only the panel's own loss counts.
+        Panel.LostMouseCapture += (_, e) =>
+        {
+            if (e.OriginalSource == Panel)
+            {
+                EndDrag(save: _dragging);
+            }
+        };
 
         _daily.ModeClicked += () => ChangeDaily(_settings with
         {
@@ -597,7 +604,7 @@ public partial class PopoverWindow : Window
             }
 
             _dragging = true;
-            Panel.CaptureMouse();
+            _log.LogDebug("Popover drag started, captured: {Captured}", Panel.CaptureMouse());
         }
 
         var height = WantedHeight();
