@@ -506,6 +506,51 @@ public sealed class UsageCoordinatorTests : IAsyncDisposable
         Assert.False(cached.TryGetValue(ToolId.Claude, out var entry) && entry.RateLimitHits > 0);
     }
 
+    [Fact]
+    public async Task Disabled_tool_is_neither_polled_nor_shown()
+    {
+        var claude = new FakeProvider(ToolId.Claude);
+        var copilot = new FakeProvider(ToolId.Copilot);
+        var coordinator = Coordinator(claude, copilot);
+        coordinator.SetDisabled([ToolId.Copilot]);
+        _run = coordinator.RunAsync(_stop.Token);
+
+        var states = await NextUpdate();
+
+        Assert.Equal([ToolId.Claude], states.Keys);
+        Assert.Equal([ToolId.Claude], coordinator.States.Keys);
+        Assert.Equal(0, copilot.Calls);
+    }
+
+    [Fact]
+    public async Task Enabling_a_tool_again_polls_it_without_a_restart()
+    {
+        var claude = new FakeProvider(ToolId.Claude);
+        var copilot = new FakeProvider(ToolId.Copilot);
+        var coordinator = Coordinator(claude, copilot);
+        coordinator.SetDisabled([ToolId.Copilot]);
+        _run = coordinator.RunAsync(_stop.Token);
+        await NextUpdate();
+
+        coordinator.SetDisabled([]);
+
+        await copilot.Started.WaitAsync(TestTimeout);
+        var states = await NextUpdate();
+        Assert.Equal(RefreshOutcomeKind.Changed, states[ToolId.Copilot].LastOutcome);
+    }
+
+    [Fact]
+    public async Task Disabling_a_tool_hides_it_at_once()
+    {
+        var coordinator = Run(new FakeProvider(ToolId.Claude), new FakeProvider(ToolId.Codex));
+        await NextUpdate();
+        await NextUpdate();
+
+        coordinator.SetDisabled([ToolId.Codex]);
+
+        Assert.Equal([ToolId.Claude], coordinator.States.Keys);
+    }
+
     private sealed class FakeProvider(ToolId id) : IUsageProvider
     {
         private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);

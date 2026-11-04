@@ -11,4 +11,6 @@ public sealed record ProviderContext(
     string? ConfigDirectory = null)
 {
     public ILogger Log { get; init; } = NullLogger.Instance;
+
+    public ICredentialStore Credentials { get; init; } = NullCredentialStore.Instance;
 }

@@ -1,0 +1,78 @@
+{
+  "id": 0,
+  "login": "example",
+  "access_type_sku": "copilot_for_business_seat_quota",
+  "analytics_tracking_id": "anonymized",
+  "assigned_date": "2026-02-23T09:37:03+01:00",
+  "can_signup_for_limited": false,
+  "chat_enabled": true,
+  "cli_enabled": true,
+  "copilot_plan": "business",
+  "organization_login_list": [
+    "example-org"
+  ],
+  "organization_list": [
+    {
+      "id": 0,
+      "login": "example-org",
+      "name": "Example"
+    }
+  ],
+  "endpoints": {
+    "api": "https://api.business.githubcopilot.com"
+  },
+  "can_upgrade_plan": false,
+  "quota_reset_date": "2026-12-01",
+  "quota_snapshots": {
+    "chat": {
+      "overage_count": 0,
+      "overage_permitted": false,
+      "percent_remaining": 100.0,
+      "quota_id": "chat",
+      "quota_remaining": 0.0,
+      "unlimited": true,
+      "timestamp_utc": "2026-11-04T02:34:45.506-08:00",
+      "has_quota": true,
+      "quota_reset_at": 0,
+      "token_based_billing": true,
+      "credits_used": 0,
+      "overage_entitlement": 0,
+      "remaining": 0,
+      "entitlement": 0
+    },
+    "completions": {
+      "overage_count": 0,
+      "overage_permitted": false,
+      "percent_remaining": 100.0,
+      "quota_id": "completions",
+      "quota_remaining": 0.0,
+      "unlimited": true,
+      "timestamp_utc": "2026-11-04T02:34:45.506-08:00",
+      "has_quota": true,
+      "quota_reset_at": 0,
+      "token_based_billing": true,
+      "credits_used": 0,
+      "overage_entitlement": 0,
+      "remaining": 0,
+      "entitlement": 0
+    },
+    "premium_interactions": {
+      "overage_count": 0,
+      "overage_permitted": true,
+      "percent_remaining": 88.9,
+      "quota_id": "premium_interactions",
+      "quota_remaining": 48942.2,
+      "unlimited": false,
+      "timestamp_utc": "2026-11-04T02:34:45.506-08:00",
+      "has_quota": true,
+      "quota_reset_at": 0,
+      "token_based_billing": true,
+      "credits_used": 5724,
+      "overage_entitlement": 0,
+      "remaining": 48942,
+      "entitlement": 55000
+    }
+  },
+  "quota_reset_date_utc": "2026-12-01T00:00:00.000Z",
+  "token_based_billing": true
+}
