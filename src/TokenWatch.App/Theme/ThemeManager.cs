@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Media;
 using Microsoft.Win32;
 
 namespace TokenWatch.App.Theme;
@@ -7,10 +8,16 @@ namespace TokenWatch.App.Theme;
 internal sealed class ThemeManager : IDisposable
 {
     private const string PersonalizeKey = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+    private const string AccentKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent";
+    private const string DwmKey = @"Software\Microsoft\Windows\DWM";
+
+    // The design's accent, when Windows names none.
+    private static readonly Color FallbackAccent = Color.FromRgb(0x0A, 0x84, 0xFF);
 
     private readonly Application _app;
     private bool? _appsLight;
     private bool? _taskbarLight;
+    private Color? _accent;
 
     public ThemeManager(Application app)
     {
@@ -33,18 +40,53 @@ internal sealed class ThemeManager : IDisposable
         return key?.GetValue(name) is int value && value != 0;
     }
 
+    // Stored as ABGR. The Settings app writes the menu colour, older setups only the DWM one.
+    private static Color ReadAccent()
+    {
+        using var accent = Registry.CurrentUser.OpenSubKey(AccentKey);
+        using var dwm = Registry.CurrentUser.OpenSubKey(DwmKey);
+        if ((accent?.GetValue("AccentColorMenu") ?? dwm?.GetValue("AccentColor")) is not int abgr)
+        {
+            return FallbackAccent;
+        }
+
+        return Color.FromRgb((byte)abgr, (byte)(abgr >> 8), (byte)(abgr >> 16));
+    }
+
+    private static SolidColorBrush Frozen(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
     private void OnPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
     {
-        if (e.Category == UserPreferenceCategory.General && Refresh())
+        if (e.Category is UserPreferenceCategory.General or UserPreferenceCategory.Color && Refresh())
         {
             Changed?.Invoke();
         }
+    }
+
+    // Text on the accent: dark on light accents, as Windows does on its own toggles.
+    private void ApplyAccent(Color accent)
+    {
+        var luminance = (0.299 * accent.R + 0.587 * accent.G + 0.114 * accent.B) / 255;
+        _app.Resources["SystemAccent"] = Frozen(accent);
+        _app.Resources["OnSystemAccent"] = Frozen(luminance > 0.6 ? Colors.Black : Colors.White);
     }
 
     private bool Refresh()
     {
         var apps = ReadLight("AppsUseLightTheme");
         var taskbar = ReadLight("SystemUsesLightTheme");
+        var accent = ReadAccent();
+        if (accent != _accent)
+        {
+            ApplyAccent(accent);
+            _accent = accent;
+        }
+
         if (apps == _appsLight && taskbar == _taskbarLight)
         {
             return false;

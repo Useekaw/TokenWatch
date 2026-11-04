@@ -5,6 +5,9 @@ namespace TokenWatch.Core.Display;
 public sealed record DisplayOptions(Language Language, TimeZoneInfo TimeZone)
 {
     public bool ShowRemainingAtLimit { get; init; } = true;
+
+    // Null counts every day, as does a week with all seven.
+    public WorkWeek? WorkWeek { get; init; }
 }
 
 public sealed record MeterDisplay(
@@ -49,7 +52,7 @@ public static class UsageDisplay
         var text = UiText.For(options.Language);
         var percent = meter.UsedPercent;
         var pace = percent is { } used
-            ? PaceCalculator.Calculate(used, meter.ResetAt, meter.WindowLength, now)
+            ? PaceCalculator.Calculate(used, meter.ResetAt, meter.WindowLength, now, options.WorkWeek)
             : null;
 
         return new MeterDisplay(

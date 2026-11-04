@@ -42,39 +42,43 @@ public class ReadoutDisplayTests
             De,
             Now).Segments);
 
-    [Fact]
-    public void Default_mode_is_five_hours_with_pace() =>
-        Assert.Equal(ReadoutMode.FiveHourPace, Default.Mode);
+    // Values as the readout lines them up: per window value, pace, time left; windows apart by two spaces.
+    private static string Line(ReadoutSegment segment) =>
+        string.Join("  ", segment.Values.Select(value =>
+            string.Join(" ", new[] { value.Value, value.Pace, value.TimeLeft }.Where(part => part is not null))));
+
+    private static ReadoutOptions Switches(bool fiveHour, bool week, bool pace, bool timeLeft) =>
+        new(fiveHour, week, pace, timeLeft);
 
     [Fact]
-    public void Five_hour_mode_shows_the_rounded_percent_only()
+    public void Default_is_five_hours_with_pace() =>
+        Assert.Equal(new ReadoutOptions(FiveHour: true, Week: false, Pace: true, TimeLeft: false), Default);
+
+    [Fact]
+    public void Five_hours_alone_shows_the_rounded_percent_only()
     {
-        var segment = One(
-            State(ToolId.Claude, Snapshot(Short(41.6, 20), Weekly(30))),
-            Default with { Mode = ReadoutMode.FiveHour });
+        var segment = One(State(ToolId.Claude, Snapshot(Short(41.6, 20), Weekly(30))), Switches(true, false, false, false));
 
-        Assert.Equal("42%", segment.Value);
-        Assert.Null(segment.Second);
+        Assert.Equal("42%", Line(segment));
     }
 
     [Fact]
-    public void Pace_mode_adds_the_delta_with_arrow()
+    public void Pace_adds_the_delta_with_arrow()
     {
         // 60 % used at 50 % elapsed: 10 points over pace.
         var segment = One(State(ToolId.Claude, Snapshot(Short(60, 50))));
 
-        Assert.Equal("60%", segment.Value);
-        Assert.Equal("▲10", segment.Second);
-        Assert.Equal(PaceDirection.Over, segment.Pace);
+        Assert.Equal("60% ▲10", Line(segment));
+        Assert.Equal(PaceDirection.Over, segment.Values[0].Direction);
     }
 
     [Fact]
-    public void Pace_mode_shows_under_pace_with_down_arrow()
+    public void Pace_shows_under_pace_with_down_arrow()
     {
         var segment = One(State(ToolId.Claude, Snapshot(Short(30, 50))));
 
-        Assert.Equal("▼20", segment.Second);
-        Assert.Equal(PaceDirection.Under, segment.Pace);
+        Assert.Equal("▼20", segment.Values[0].Pace);
+        Assert.Equal(PaceDirection.Under, segment.Values[0].Direction);
     }
 
     [Fact]
@@ -82,8 +86,8 @@ public class ReadoutDisplayTests
     {
         var segment = One(State(ToolId.Claude, Snapshot(Short(50.9, 50))));
 
-        Assert.Null(segment.Second);
-        Assert.Equal(PaceDirection.None, segment.Pace);
+        Assert.Null(segment.Values[0].Pace);
+        Assert.Equal(PaceDirection.None, segment.Values[0].Direction);
     }
 
     [Fact]
@@ -91,116 +95,120 @@ public class ReadoutDisplayTests
     {
         var segment = One(State(ToolId.Claude, Snapshot(Short(51, 50))));
 
-        Assert.Equal("▲1", segment.Second);
+        Assert.Equal("▲1", segment.Values[0].Pace);
     }
 
     [Fact]
-    public void Time_left_mode_shows_the_time_until_reset()
+    public void Time_left_adds_the_time_until_reset()
     {
         // Half of five hours left.
-        var segment = One(
-            State(ToolId.Claude, Snapshot(Short(40, 50))),
-            Default with { Mode = ReadoutMode.TimeLeft });
+        var segment = One(State(ToolId.Claude, Snapshot(Short(40, 50))), Switches(true, false, false, true));
 
-        Assert.Equal("2h 30m", segment.Value);
-        Assert.Null(segment.Second);
+        Assert.Equal("40% 2h 30m", Line(segment));
     }
 
     [Fact]
-    public void Time_left_mode_without_reset_shows_no_value()
+    public void Time_left_without_reset_is_left_out()
     {
         var meter = Short(40) with { ResetAt = null };
-        var segment = One(State(ToolId.Claude, Snapshot(meter)), Default with { Mode = ReadoutMode.TimeLeft });
+        var segment = One(State(ToolId.Claude, Snapshot(meter)), Switches(true, false, false, true));
 
-        Assert.Equal("—", segment.Value);
+        Assert.Equal("40%", Line(segment));
     }
 
-    [Fact]
-    public void Five_hour_and_time_mode_shows_both()
+    // Claude has 5 h and a week, Codex only a week (its tray meter), Copilot only a month.
+    [Theory]
+    [InlineData(true, false, false, false, "60%", "44%", "11%")]
+    [InlineData(true, false, true, false, "60% ▲10", "44% ▼6", "11% ▼39")]
+    [InlineData(true, false, false, true, "60% 2h 30m", "44% 3T 12h", "11% 15T")]
+    [InlineData(true, false, true, true, "60% ▲10 2h 30m", "44% ▼6 3T 12h", "11% ▼39 15T")]
+    [InlineData(false, true, false, false, "31%", "44%", "11%")]
+    [InlineData(false, true, true, false, "31% ▼19", "44% ▼6", "11% ▼39")]
+    [InlineData(false, true, false, true, "31% 3T 12h", "44% 3T 12h", "11% 15T")]
+    [InlineData(false, true, true, true, "31% ▼19 3T 12h", "44% ▼6 3T 12h", "11% ▼39 15T")]
+    [InlineData(true, true, false, false, "60%  31%", "44%", "11%")]
+    [InlineData(true, true, true, false, "60% ▲10  31% ▼19", "44% ▼6", "11% ▼39")]
+    [InlineData(true, true, false, true, "60% 2h 30m  31% 3T 12h", "44% 3T 12h", "11% 15T")]
+    [InlineData(true, true, true, true, "60% ▲10 2h 30m  31% ▼19 3T 12h", "44% ▼6 3T 12h", "11% ▼39 15T")]
+    [InlineData(false, false, false, false, "", "", "")]
+    [InlineData(false, false, true, false, "", "", "")]
+    [InlineData(false, false, false, true, "", "", "")]
+    [InlineData(false, false, true, true, "", "", "")]
+    public void Every_switch_combination(
+        bool fiveHour, bool week, bool pace, bool timeLeft, string claude, string codex, string copilot)
     {
-        var segment = One(
-            State(ToolId.Codex, Snapshot(Short(18, 80, "session"))),
-            Default with { Mode = ReadoutMode.FiveHourTime });
+        var options = Switches(fiveHour, week, pace, timeLeft);
+        var month = Percent("premium", 11, 50, TimeSpan.FromDays(30));
 
-        Assert.Equal("18%", segment.Value);
-        Assert.Equal("1h", segment.Second);
+        Assert.Equal(claude, Line(One(State(ToolId.Claude, Snapshot(Short(60, 50), Weekly(31, 50))), options)));
+        Assert.Equal(codex, Line(One(State(ToolId.Codex, Snapshot(Weekly(44, 50, "weekly"))), options)));
+        Assert.Equal(copilot, Line(One(State(ToolId.Copilot, Snapshot(month)), options)));
     }
 
     [Fact]
-    public void Week_mode_shows_the_week_meter_for_claude()
+    public void All_switches_off_leaves_only_the_logo()
     {
-        var segment = One(
-            State(ToolId.Claude, Snapshot(Short(10), Weekly(31, 50))),
-            Default with { Mode = ReadoutMode.Week });
+        var segment = One(State(ToolId.Claude, Snapshot(Short(60, 50))), Switches(false, false, true, true));
 
-        Assert.Equal("31%", segment.Value);
+        Assert.Empty(segment.Values);
+        Assert.Equal(ToolId.Claude, segment.Tool);
+        Assert.Equal(DangerLevel.Idle, segment.Danger);
     }
 
     [Fact]
-    public void Week_mode_shows_the_week_meter_for_codex()
+    public void Week_shows_the_week_meter_for_codex_with_both_windows()
     {
         var segment = One(
             State(ToolId.Codex, Snapshot(Short(10, id: "session"), Weekly(44, id: "weekly"))),
-            Default with { Mode = ReadoutMode.Week });
+            Switches(false, true, false, false));
 
-        Assert.Equal("44%", segment.Value);
+        Assert.Equal("44%", Line(segment));
     }
 
     [Fact]
     public void Week_slot_takes_a_longer_window_too()
     {
         var month = Percent("weekly", 12, 50, TimeSpan.FromDays(30));
-        var segment = One(State(ToolId.Codex, Snapshot(Short(10, id: "session"), month)), Default with { Mode = ReadoutMode.Week });
+        var segment = One(State(ToolId.Codex, Snapshot(Short(10, id: "session"), month)), Switches(false, true, false, false));
 
-        Assert.Equal("12%", segment.Value);
+        Assert.Equal("12%", Line(segment));
     }
 
     [Fact]
     public void Week_slot_needs_at_least_seven_days()
     {
         var almost = Percent("weekly", 12, 50, TimeSpan.FromDays(7) - TimeSpan.FromMinutes(1));
-        var segment = One(State(ToolId.Codex, Snapshot(Short(10, id: "session"), almost)), Default with { Mode = ReadoutMode.Week });
+        var segment = One(State(ToolId.Codex, Snapshot(Short(10, id: "session"), almost)), Switches(false, true, false, false));
 
         // Falls back to the tray meter.
-        Assert.Equal("10%", segment.Value);
+        Assert.Equal("10%", Line(segment));
     }
 
     [Fact]
-    public void Week_mode_without_week_meter_falls_back_to_the_tray_meter()
+    public void Week_without_week_meter_falls_back_to_the_tray_meter()
     {
-        var segment = One(State(ToolId.Claude, Snapshot(Short(22))), Default with { Mode = ReadoutMode.Week });
+        var segment = One(State(ToolId.Claude, Snapshot(Short(22))), Switches(false, true, false, false));
 
-        Assert.Equal("22%", segment.Value);
+        Assert.Equal("22%", Line(segment));
     }
 
     [Fact]
-    public void Five_hour_and_week_mode_shows_both()
+    public void Five_hours_and_week_without_week_shows_one_value()
     {
-        var segment = One(
-            State(ToolId.Claude, Snapshot(Short(42), Weekly(31))),
-            Default with { Mode = ReadoutMode.FiveHourWeek });
+        var segment = One(State(ToolId.Claude, Snapshot(Short(42))), Switches(true, true, false, false));
 
-        Assert.Equal("42%", segment.Value);
-        Assert.Equal("31%", segment.Second);
+        Assert.Equal("42%", Line(segment));
     }
 
     [Fact]
-    public void Five_hour_and_week_mode_without_week_shows_one_value()
+    public void Each_value_keeps_the_danger_of_its_meter()
     {
-        var segment = One(State(ToolId.Claude, Snapshot(Short(42))), Default with { Mode = ReadoutMode.FiveHourWeek });
+        // Five hours idle, the week far over pace and at its limit.
+        var segment = One(State(ToolId.Claude, Snapshot(Short(0), Weekly(100))), Switches(true, true, false, false));
 
-        Assert.Equal("42%", segment.Value);
-        Assert.Null(segment.Second);
-    }
-
-    [Fact]
-    public void Danger_follows_the_shown_meter()
-    {
-        // Five hours idle, the week far over pace and near its limit.
-        var state = State(ToolId.Claude, Snapshot(Short(0), Weekly(100)));
-
-        Assert.Equal(DangerLevel.Idle, One(state, Default with { Mode = ReadoutMode.FiveHour }).Danger);
-        Assert.Equal(DangerLevel.Alert, One(state, Default with { Mode = ReadoutMode.Week }).Danger);
+        Assert.Equal(DangerLevel.Idle, segment.Values[0].Danger);
+        Assert.Equal(DangerLevel.Alert, segment.Values[1].Danger);
+        Assert.Equal(DangerLevel.Alert, segment.Danger);
     }
 
     [Fact]
@@ -208,33 +216,41 @@ public class ReadoutDisplayTests
     {
         var segment = One(State(ToolId.Claude, Snapshot(Short(100, 60))));
 
-        Assert.Equal("2h", segment.Value);
+        Assert.Equal("2h", segment.Values[0].Value);
         Assert.Equal(DangerLevel.Alert, segment.Danger);
+    }
+
+    [Fact]
+    public void At_the_limit_the_time_left_does_not_show_twice()
+    {
+        var segment = One(State(ToolId.Claude, Snapshot(Short(100, 60))), Switches(true, false, false, true));
+
+        Assert.Equal("2h", Line(segment));
     }
 
     [Fact]
     public void Above_the_limit_the_time_until_reset_replaces_the_percent()
     {
-        var segment = One(State(ToolId.Claude, Snapshot(Short(130, 60))), Default with { Mode = ReadoutMode.FiveHour });
+        var segment = One(State(ToolId.Claude, Snapshot(Short(130, 60))), Switches(true, false, false, false));
 
-        Assert.Equal("2h", segment.Value);
+        Assert.Equal("2h", Line(segment));
     }
 
     [Fact]
     public void Just_below_the_limit_stays_a_percent()
     {
-        var segment = One(State(ToolId.Claude, Snapshot(Short(99.4, 60))), Default with { Mode = ReadoutMode.FiveHour });
+        var segment = One(State(ToolId.Claude, Snapshot(Short(99.4, 60))), Switches(true, false, false, false));
 
-        Assert.Equal("99%", segment.Value);
+        Assert.Equal("99%", Line(segment));
     }
 
     [Fact]
     public void An_account_that_continues_past_the_limit_keeps_the_percent()
     {
         var meter = Short(120, 60) with { ContinuesPastLimit = true };
-        var segment = One(State(ToolId.Claude, Snapshot(meter)), Default with { Mode = ReadoutMode.FiveHour });
+        var segment = One(State(ToolId.Claude, Snapshot(meter)), Switches(true, false, false, false));
 
-        Assert.Equal("120%", segment.Value);
+        Assert.Equal("120%", Line(segment));
     }
 
     [Fact]
@@ -242,19 +258,18 @@ public class ReadoutDisplayTests
     {
         var segment = One(
             State(ToolId.Claude, Snapshot(Short(42), Weekly(31))),
-            Default with { Mode = ReadoutMode.FiveHourWeek, ShowRemaining = true });
+            Switches(true, true, false, false) with { ShowRemaining = true });
 
-        Assert.Equal("58%", segment.Value);
-        Assert.Equal("69%", segment.Second);
+        Assert.Equal("58%  69%", Line(segment));
     }
 
     [Fact]
     public void Remaining_never_goes_below_zero()
     {
         var meter = Short(120, 60) with { ContinuesPastLimit = true };
-        var segment = One(State(ToolId.Claude, Snapshot(meter)), Default with { Mode = ReadoutMode.FiveHour, ShowRemaining = true });
+        var segment = One(State(ToolId.Claude, Snapshot(meter)), Switches(true, false, false, false) with { ShowRemaining = true });
 
-        Assert.Equal("0%", segment.Value);
+        Assert.Equal("0%", Line(segment));
     }
 
     [Fact]
@@ -262,8 +277,7 @@ public class ReadoutDisplayTests
     {
         var segment = One(State(ToolId.Claude, Snapshot(Short(60, 50))), Default with { ShowRemaining = true });
 
-        Assert.Equal("40%", segment.Value);
-        Assert.Equal("▲10", segment.Second);
+        Assert.Equal("40% ▲10", Line(segment));
     }
 
     [Fact]
@@ -271,7 +285,7 @@ public class ReadoutDisplayTests
     {
         var segment = One(State(ToolId.Claude, Snapshot(Short(100, 60))), Default with { ShowRemaining = true });
 
-        Assert.Equal("2h", segment.Value);
+        Assert.Equal("2h", segment.Values[0].Value);
     }
 
     [Fact]
@@ -279,8 +293,7 @@ public class ReadoutDisplayTests
     {
         var segment = One(State(ToolId.Claude, null, outcome: null));
 
-        Assert.Equal("—", segment.Value);
-        Assert.Null(segment.Second);
+        Assert.Equal("—", Line(segment));
         Assert.Equal(DangerLevel.Idle, segment.Danger);
     }
 
@@ -289,35 +302,31 @@ public class ReadoutDisplayTests
     {
         var segment = One(State(ToolId.Claude, Snapshot(Short(95, 50)), RefreshOutcomeKind.NeedsCredential));
 
-        Assert.Equal("95%", segment.Value);
+        Assert.Equal("95%", segment.Values[0].Value);
         Assert.Equal(DangerLevel.Idle, segment.Danger);
     }
 
     [Fact]
-    public void Labels_are_short_tool_names()
+    public void Pace_follows_the_work_days_in_a_week_window()
     {
-        Assert.Equal("CLA", One(State(ToolId.Claude, null)).Label);
-        Assert.Equal("COD", One(State(ToolId.Codex, null)).Label);
-        Assert.Equal("COP", One(State(ToolId.Copilot, null)).Label);
-    }
+        // Monday 2026-11-02 00:00 to the next Monday; now is Sunday noon. Five work days have passed fully.
+        var week = new WorkWeek(WorkDays.All & ~(WorkDays.Saturday | WorkDays.Sunday), TimeZoneInfo.Utc);
+        var now = new DateTimeOffset(2026, 11, 8, 12, 0, 0, TimeSpan.Zero);
+        var meter = new ProviderMeter("seven_day", "seven_day", MeterKind.Percent)
+        {
+            Used = 100.0 * 5 / 7,
+            ResetAt = new DateTimeOffset(2026, 11, 9, 0, 0, 0, TimeSpan.Zero),
+            WindowLength = Week,
+        };
+        var state = new ProviderState(ToolId.Claude, Snapshot(meter), RefreshOutcomeKind.Changed, null, now, null, true);
+        var states = new Dictionary<ToolId, ProviderState> { [ToolId.Claude] = state };
 
-    [Fact]
-    public void Compact_drops_the_second_value()
-    {
-        var segment = One(State(ToolId.Claude, Snapshot(Short(60, 50))), Default with { Compact = true });
+        var plain = Assert.Single(ReadoutDisplay.Describe(states, Default, De, now).Segments);
+        var work = Assert.Single(ReadoutDisplay.Describe(states, Default, De with { WorkWeek = week }, now).Segments);
 
-        Assert.Equal("60%", segment.Value);
-        Assert.Null(segment.Second);
-    }
-
-    [Fact]
-    public void Ultra_compact_drops_the_second_value_too()
-    {
-        var segment = One(
-            State(ToolId.Claude, Snapshot(Short(42), Weekly(31))),
-            Default with { Mode = ReadoutMode.FiveHourWeek, UltraCompact = true });
-
-        Assert.Null(segment.Second);
+        // Calendar: 71 % used at 93 % elapsed. Work days: all of the work time has passed.
+        Assert.Equal("▼21", plain.Values[0].Pace);
+        Assert.Equal("▼29", work.Values[0].Pace);
     }
 
     [Fact]
@@ -368,14 +377,16 @@ public class ReadoutDisplayTests
     public void At_most_eight_segments_the_rest_is_counted(int count, int shown, int overflow)
     {
         var segments = Enumerable.Range(0, count)
-            .Select(index => new ReadoutSegment(ToolId.Claude, $"S{index}", "1%", null, DangerLevel.Normal, PaceDirection.None))
+            .Select(index => new ReadoutSegment(
+                ToolId.Claude,
+                [new ReadoutValue($"{index}%", null, PaceDirection.None, null, DangerLevel.Normal)]))
             .ToList();
 
         var model = ReadoutDisplay.Limit(segments);
 
         Assert.Equal(shown, model.Segments.Count);
         Assert.Equal(overflow, model.Overflow);
-        Assert.Equal("S0", model.Segments[0].Label);
+        Assert.Equal("0%", model.Segments[0].Values[0].Value);
     }
 
     [Theory]

@@ -85,7 +85,10 @@ public partial class App : Application
         // The language is read once, the settings window says a change needs a restart.
         _settings = new SettingsStore(paths);
         var settings = _settings;
-        _options = new DisplayOptions(settings.Current.Language, TimeZoneInfo.Local);
+        _options = new DisplayOptions(settings.Current.Language, TimeZoneInfo.Local)
+        {
+            WorkWeek = settings.Current.WorkWeek(TimeZoneInfo.Local),
+        };
         _notifier = new Notifier(new ThresholdStore(paths), _options.Language, _log);
 
         _http = new HttpClient(new SocketsHttpHandler
@@ -181,6 +184,7 @@ public partial class App : Application
         };
         UpdateHotkey(settings.Current);
         settings.Changed += UpdateHotkey;
+        settings.Changed += current => _options = _options with { WorkWeek = current.WorkWeek(_options.TimeZone) };
         settings.Changed += current => coordinator.SetDisabled(current.DisabledTools());
         settings.Changed += _ => Redraw();
         _pauses = new PauseWatcher(coordinator, _log);
@@ -274,7 +278,7 @@ public partial class App : Application
         {
             if (_history.TryGetValue(tool, out var history))
             {
-                history.Record(state, now);
+                history.Record(state, now, week: _options.WorkWeek);
             }
         }
 
@@ -289,7 +293,7 @@ public partial class App : Application
             return;
         }
 
-        foreach (var notice in notifier.Evaluate(states, NoticeSettings.From(settings.Current), now))
+        foreach (var notice in notifier.Evaluate(states, NoticeSettings.From(settings.Current) with { WorkWeek = _options.WorkWeek }, now))
         {
             _log.LogInformation("Notice: {Kind} for {Tool}", notice.Kind, notice.Tool);
             Show(notice);

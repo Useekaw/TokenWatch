@@ -132,9 +132,10 @@ public sealed class AppSettingsTests : IDisposable
 
         Assert.True(settings.ReadoutEnabled);
         Assert.True(settings.ReadoutDocked);
-        Assert.Equal(ReadoutMode.FiveHourPace, settings.ReadoutMode);
-        Assert.False(settings.ReadoutCompact);
-        Assert.False(settings.ReadoutUltraCompact);
+        Assert.True(settings.ReadoutFiveHour);
+        Assert.False(settings.ReadoutWeek);
+        Assert.True(settings.ReadoutPace);
+        Assert.False(settings.ReadoutTimeLeft);
         Assert.False(settings.ReadoutMonochrome);
         Assert.Equal(ReadoutTextSize.Normal, settings.ReadoutTextSize);
         Assert.False(settings.ReadoutShowRemaining);
@@ -150,9 +151,10 @@ public sealed class AppSettingsTests : IDisposable
         {
             ReadoutEnabled = false,
             ReadoutDocked = false,
-            ReadoutMode = ReadoutMode.FiveHourWeek,
-            ReadoutCompact = true,
-            ReadoutUltraCompact = true,
+            ReadoutFiveHour = false,
+            ReadoutWeek = true,
+            ReadoutPace = false,
+            ReadoutTimeLeft = true,
             ReadoutMonochrome = true,
             ReadoutTextSize = ReadoutTextSize.Large,
             ReadoutShowRemaining = true,
@@ -179,13 +181,13 @@ public sealed class AppSettingsTests : IDisposable
     public void Broken_readout_fields_fall_back_alone()
     {
         var settings = LoadFrom(
-            """{ "ReadoutMode": "Sideways", "ReadoutTextSize": 9, "ReadoutDocked": "yes", "ReadoutLeft": "far", "ReadoutCompact": true }""");
+            """{ "ReadoutWeek": "Sideways", "ReadoutTextSize": 9, "ReadoutDocked": "yes", "ReadoutLeft": "far", "ReadoutTimeLeft": true }""");
 
-        Assert.Equal(ReadoutMode.FiveHourPace, settings.ReadoutMode);
+        Assert.False(settings.ReadoutWeek);
         Assert.Equal(ReadoutTextSize.Normal, settings.ReadoutTextSize);
         Assert.True(settings.ReadoutDocked);
         Assert.Null(settings.ReadoutLeft);
-        Assert.True(settings.ReadoutCompact);
+        Assert.True(settings.ReadoutTimeLeft);
     }
 
     [Fact]
@@ -193,13 +195,112 @@ public sealed class AppSettingsTests : IDisposable
     {
         var options = ReadoutOptions.From(new AppSettings
         {
-            ReadoutMode = ReadoutMode.Week,
-            ReadoutCompact = true,
-            ReadoutUltraCompact = true,
+            ReadoutFiveHour = false,
+            ReadoutWeek = true,
+            ReadoutPace = false,
+            ReadoutTimeLeft = true,
             ReadoutShowRemaining = true,
         });
 
-        Assert.Equal(new ReadoutOptions(ReadoutMode.Week, true, true, true), options);
+        Assert.Equal(new ReadoutOptions(false, true, false, true, true), options);
+    }
+
+    // Up to Q11a: six modes plus two compact switches. Compact kept only the main value.
+    [Theory]
+    [InlineData("FiveHour", null, true, false, false, false)]
+    [InlineData("FiveHourPace", null, true, false, true, false)]
+    [InlineData("TimeLeft", null, true, false, false, true)]
+    [InlineData("FiveHourTime", null, true, false, false, true)]
+    [InlineData("Week", null, false, true, false, false)]
+    [InlineData("FiveHourWeek", null, true, true, false, false)]
+    [InlineData("FiveHour", "ReadoutCompact", true, false, false, false)]
+    [InlineData("FiveHourPace", "ReadoutCompact", true, false, false, false)]
+    [InlineData("TimeLeft", "ReadoutCompact", true, false, false, true)]
+    [InlineData("FiveHourTime", "ReadoutCompact", true, false, false, false)]
+    [InlineData("Week", "ReadoutCompact", false, true, false, false)]
+    [InlineData("FiveHourWeek", "ReadoutCompact", true, false, false, false)]
+    [InlineData("FiveHourPace", "ReadoutUltraCompact", true, false, false, false)]
+    [InlineData("TimeLeft", "ReadoutUltraCompact", true, false, false, true)]
+    [InlineData("FiveHourWeek", "ReadoutUltraCompact", true, false, false, false)]
+    public void Old_readout_modes_map_onto_the_switches(
+        string mode, string? compact, bool fiveHour, bool week, bool pace, bool timeLeft)
+    {
+        var extra = compact is null ? "" : $", \"{compact}\": true";
+        var settings = LoadFrom($$"""{ "ReadoutMode": "{{mode}}"{{extra}}, "ReadoutMonochrome": true }""");
+
+        Assert.Equal((fiveHour, week, pace, timeLeft), (settings.ReadoutFiveHour, settings.ReadoutWeek, settings.ReadoutPace, settings.ReadoutTimeLeft));
+        Assert.True(settings.ReadoutMonochrome);
+    }
+
+    [Fact]
+    public void Compact_switched_off_keeps_the_mode()
+    {
+        var settings = LoadFrom("""{ "ReadoutMode": "FiveHourWeek", "ReadoutCompact": false, "ReadoutUltraCompact": false }""");
+
+        Assert.True(settings.ReadoutWeek);
+    }
+
+    [Fact]
+    public void Compact_without_a_mode_starts_from_the_old_default()
+    {
+        var settings = LoadFrom("""{ "ReadoutCompact": true }""");
+
+        Assert.True(settings.ReadoutFiveHour);
+        Assert.False(settings.ReadoutPace);
+    }
+
+    [Fact]
+    public void A_broken_old_mode_gives_the_default_switches()
+    {
+        var settings = LoadFrom("""{ "ReadoutMode": "Sideways", "ReadoutUltraCompact": "yes" }""");
+
+        Assert.Equal(new AppSettings(), settings);
+    }
+
+    [Fact]
+    public void Old_fields_are_not_written_back()
+    {
+        var store = new SettingsStore(_paths);
+        LoadFrom("""{ "ReadoutMode": "Week", "ReadoutCompact": true }""");
+
+        store.Save(store.Load());
+
+        var json = File.ReadAllText(_paths.Settings);
+        Assert.DoesNotContain("ReadoutMode", json);
+        Assert.DoesNotContain("ReadoutCompact", json);
+        Assert.DoesNotContain("ReadoutUltraCompact", json);
+        Assert.True(store.Load().ReadoutWeek);
+        Assert.False(store.Load().ReadoutFiveHour);
+    }
+
+    [Fact]
+    public void Work_days_default_to_every_day() =>
+        Assert.Equal(WorkDays.All, new AppSettings().WorkDays);
+
+    [Fact]
+    public void Work_days_survive_a_round_trip()
+    {
+        var store = new SettingsStore(_paths);
+        var settings = new AppSettings { WorkDays = WorkDays.Monday | WorkDays.Tuesday | WorkDays.Wednesday | WorkDays.Thursday };
+
+        store.Save(settings);
+
+        Assert.Equal(settings, new SettingsStore(_paths).Load());
+    }
+
+    [Theory]
+    [InlineData("\"Funday\"")]
+    [InlineData("512")]
+    [InlineData("\"many\"")]
+    public void Broken_work_days_fall_back_to_every_day(string value) =>
+        Assert.Equal(WorkDays.All, LoadFrom($$"""{ "WorkDays": {{value}}, "PopoverPinned": true }""").WorkDays);
+
+    [Fact]
+    public void No_work_days_count_as_every_day()
+    {
+        var week = LoadFrom("""{ "WorkDays": 0 }""").WorkWeek(TimeZoneInfo.Utc);
+
+        Assert.True(week.CountsEveryDay);
     }
 
     [Fact]

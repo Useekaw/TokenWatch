@@ -47,9 +47,9 @@ public sealed class CopilotDisplayTests
 
         var segment = Assert.Single(ReadoutDisplay.Describe(states, new ReadoutOptions(), German, Now).Segments);
 
-        Assert.Equal("COP", segment.Label);
-        Assert.Equal("11%", segment.Value);
-        Assert.Equal(PaceDirection.None, segment.Pace);
+        Assert.Equal(ToolId.Copilot, segment.Tool);
+        Assert.Equal("11%", Assert.Single(segment.Values).Value);
+        Assert.Equal(PaceDirection.None, segment.Values[0].Direction);
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public sealed class CopilotDisplayTests
     {
         var states = new Dictionary<ToolId, ProviderState> { [ToolId.Copilot] = State(Quota(11000)) };
 
-        Assert.Equal(PaceDirection.Over, ReadoutDisplay.Describe(states, new ReadoutOptions(), German, Now).Segments[0].Pace);
+        Assert.Equal(PaceDirection.Over, ReadoutDisplay.Describe(states, new ReadoutOptions(), German, Now).Segments[0].Values[0].Direction);
     }
 
     [Fact]

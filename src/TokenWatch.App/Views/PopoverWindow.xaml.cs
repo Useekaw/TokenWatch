@@ -1,11 +1,12 @@
 using System.IO;
-using System.Reflection;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Media3D;
 using Microsoft.Extensions.Logging;
 using TokenWatch.App.Platform;
 using TokenWatch.Core.Charts;
@@ -32,6 +33,11 @@ public partial class PopoverWindow : Window
 {
     private const double PanelWidth = 300;
     private const double ShadowMargin = 24;
+    private const double TabIcon = 15;
+    private const double SettingsIcon = 13;
+
+    // Below this the press stays a click, so cards and model rows keep working on a pinned popover.
+    private const double DragThreshold = 4;
     private static readonly uint OwnProcess = (uint)Environment.ProcessId;
 
     private readonly DisplayOptions _options;
@@ -71,6 +77,7 @@ public partial class PopoverWindow : Window
     private bool _upward;
     private ScreenPoint? _dragFrom;
     private ScreenPoint? _dragStart;
+    private bool _dragging;
     private bool _quitting;
 
     public PopoverWindow(
@@ -102,14 +109,24 @@ public partial class PopoverWindow : Window
         _settings = store.Current;
         store.Changed += OnSettingsChanged;
 
-        Pin.IsChecked = _settings.PopoverPinned;
-        UpdatePinToolTip();
+        Settings.Content = Logo.Icon("LogoSettings", SettingsIcon);
         Settings.ToolTip = _text.Settings;
         AutomationProperties.SetName(Settings, _text.Settings);
         Settings.Click += (_, _) => openSettings();
         (_muteRow, _muteSwitch) = SwitchRow(_text.MuteUntilReset, _mute);
         (_hideRow, _hideSwitch) = SwitchRow(_text.HideUntilReset, _hide);
-        Version.Text = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3);
+
+        Panel.PreviewMouseLeftButtonDown += OnDragPress;
+        Panel.PreviewMouseMove += OnDragMove;
+        Panel.PreviewMouseLeftButtonUp += OnDragEnd;
+        // The event bubbles: taking the capture from a child raises it here too, only the panel's own loss counts.
+        Panel.LostMouseCapture += (_, e) =>
+        {
+            if (e.OriginalSource == Panel)
+            {
+                EndDrag(save: _dragging);
+            }
+        };
 
         _daily.ModeClicked += () => ChangeDaily(_settings with
         {
@@ -130,7 +147,11 @@ public partial class PopoverWindow : Window
         Closing += (_, e) => e.Cancel = !_quitting;
     }
 
-    private bool Pinned => Pin.IsChecked == true;
+    // Set in the settings window. Pinned, only the tray icon, the readout or the hotkey close the popover.
+    private bool Pinned => _settings.PopoverPinned;
+
+    // The work days change without a restart, the language does not.
+    private DisplayOptions Options => _options with { WorkWeek = _settings.WorkWeek(_options.TimeZone) };
 
     public void Quit()
     {
@@ -150,7 +171,7 @@ public partial class PopoverWindow : Window
             {
                 SelectTab(other);
             }
-            else if (!Pinned)
+            else
             {
                 Dismiss();
             }
@@ -240,8 +261,8 @@ public partial class PopoverWindow : Window
         }
 
         Status.Visibility = Visibility.Visible;
-        Status.Text = UsageDisplay.DescribeStatus(state, _options, now).Text;
-        RenderContent(PopoverContent.Describe(state, _options, now));
+        Status.Text = UsageDisplay.DescribeStatus(state, Options, now).Text;
+        RenderContent(PopoverContent.Describe(state, Options, now));
         RenderCharts(tool, now);
         RenderMute(tool, state);
     }
@@ -251,7 +272,7 @@ public partial class PopoverWindow : Window
         // First and checked from the start, a later open keeps the last chosen tab.
         if (_overviewTab is null)
         {
-            _overviewTab = new RadioButton { Content = _text.Overview, Style = (Style)FindResource("TabButton"), GroupName = "tools" };
+            _overviewTab = Tab(Logo.Icon("LogoOverview", TabIcon), _text.Overview);
             _overviewTab.Checked += (_, _) => Select(null);
             Tabs.Children.Insert(0, _overviewTab);
             _overviewTab.IsChecked = true;
@@ -270,7 +291,7 @@ public partial class PopoverWindow : Window
 
         foreach (var tool in _states.Keys.Order().Where(tool => !_tabs.ContainsKey(tool)))
         {
-            var tab = new RadioButton { Content = tool.ToString(), Style = (Style)FindResource("TabButton"), GroupName = "tools" };
+            var tab = Tab(Logo.Of(tool, TabIcon), tool.ToString());
             tab.Checked += (_, _) => Select(tool);
             _tabs[tool] = tab;
 
@@ -278,6 +299,13 @@ public partial class PopoverWindow : Window
             var before = _tabs.Keys.Count(other => other < tool);
             Tabs.Children.Insert(1 + before, tab);
         }
+    }
+
+    private RadioButton Tab(FrameworkElement icon, string name)
+    {
+        var tab = new RadioButton { Content = icon, Style = (Style)FindResource("TabButton"), GroupName = "tools", ToolTip = name };
+        AutomationProperties.SetName(tab, name);
+        return tab;
     }
 
     // Checking the tab selects it through its event, unless it is already the checked one.
@@ -301,7 +329,7 @@ public partial class PopoverWindow : Window
     private void RenderOverview(DateTimeOffset now)
     {
         Status.Visibility = Visibility.Collapsed;
-        var overview = OverviewContent.Describe(_states, _options, now);
+        var overview = OverviewContent.Describe(_states, Options, now);
         Body.Children.Clear();
 
         if (overview.Recommendation is { } recommendation)
@@ -442,11 +470,20 @@ public partial class PopoverWindow : Window
     // The settings window and the popover share one store, a change from either shows here at once.
     private void OnSettingsChanged(AppSettings settings)
     {
+        var pinning = settings.PopoverPinned && !_settings.PopoverPinned;
         _settings = settings;
-        if (IsVisible)
+        if (!IsVisible)
         {
-            Render();
+            return;
         }
+
+        // Pinned while open, it stays where it is now.
+        if (pinning)
+        {
+            SavePosition();
+        }
+
+        Render();
     }
 
     private void ChangeDaily(AppSettings settings) => Save(settings);
@@ -533,18 +570,16 @@ public partial class PopoverWindow : Window
     }
 
     // Moves the panel, not the window: the window already spans the work area,
-    // and DragMove would not let its top edge leave the screen.
-    private void OnDragArea(object sender, MouseButtonEventArgs e)
+    // and DragMove would not let its top edge leave the screen. Pinned, any spot without a control drags.
+    private void OnDragPress(object sender, MouseButtonEventArgs e)
     {
-        if (!Pinned || sender is not UIElement area)
+        if (!Pinned || IsControl(e.OriginalSource as DependencyObject))
         {
             return;
         }
 
-        SavePosition();
         _dragFrom = ScreenInfo.Cursor();
-        _dragStart = new ScreenPoint(_settings.PopoverLeft ?? 0, _settings.PopoverBottom ?? 0);
-        area.CaptureMouse();
+        _dragStart = new ScreenPoint(Left + ShadowMargin, PanelBottom());
     }
 
     private void OnDragMove(object sender, MouseEventArgs e)
@@ -554,7 +589,24 @@ public partial class PopoverWindow : Window
             return;
         }
 
+        if (e.LeftButton != MouseButtonState.Pressed)
+        {
+            EndDrag(save: _dragging);
+            return;
+        }
+
         var cursor = ScreenInfo.Cursor();
+        if (!_dragging)
+        {
+            if (Math.Abs(cursor.X - from.X) < DragThreshold && Math.Abs(cursor.Y - from.Y) < DragThreshold)
+            {
+                return;
+            }
+
+            _dragging = true;
+            _log.LogDebug("Popover drag started, captured: {Captured}", Panel.CaptureMouse());
+        }
+
         var height = WantedHeight();
         var position = PopoverPlacement.Pinned(
             start.X + cursor.X - from.X, start.Y + cursor.Y - from.Y, PanelWidth, height, _work);
@@ -564,32 +616,58 @@ public partial class PopoverWindow : Window
         Align();
     }
 
+    // A drag ends without a click, the card under the cursor must not switch the tab.
     private void OnDragEnd(object sender, MouseButtonEventArgs e)
     {
-        if (_dragFrom is null || sender is not UIElement area)
+        if (_dragging)
         {
-            return;
+            e.Handled = true;
         }
 
+        EndDrag(save: _dragging);
+    }
+
+    private void EndDrag(bool save)
+    {
+        var captured = _dragging;
         _dragFrom = null;
         _dragStart = null;
-        area.ReleaseMouseCapture();
-        Save(_settings);
+        _dragging = false;
+
+        if (captured)
+        {
+            Panel.ReleaseMouseCapture();
+        }
+
+        if (save)
+        {
+            Save(_settings);
+        }
     }
 
-    private void OnPinClicked(object sender, RoutedEventArgs e)
+    // Buttons, switches, tabs and the scroll bar keep the press for themselves.
+    private bool IsControl(DependencyObject? source)
     {
-        UpdatePinToolTip();
-        SavePosition();
+        for (var node = source; node is not null && node != Panel; node = TreeParent(node))
+        {
+            if (node is ButtonBase or ScrollBar or Thumb or TextBoxBase)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
-    private void UpdatePinToolTip() => Pin.ToolTip = Pinned ? _text.Unpin : _text.Pin;
+    private static DependencyObject? TreeParent(DependencyObject node) =>
+        node is Visual or Visual3D ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node);
+
+    private double PanelBottom() => Top + Panel.TranslatePoint(new Point(0, Panel.ActualHeight), this).Y;
 
     private void SavePosition() => Save(_settings with
     {
-        PopoverPinned = Pinned,
         PopoverLeft = Left + ShadowMargin,
-        PopoverBottom = Top + Panel.TranslatePoint(new Point(0, Panel.ActualHeight), this).Y,
+        PopoverBottom = PanelBottom(),
     });
 
     private void Save(AppSettings settings)

@@ -37,7 +37,7 @@ public sealed class UsageHistory
 
     public IReadOnlyList<DailyUsageEntry> Days => _days;
 
-    public void Record(ProviderState state, DateTimeOffset now, string? trayMeterOverride = null)
+    public void Record(ProviderState state, DateTimeOffset now, string? trayMeterOverride = null, WorkWeek? week = null)
     {
         // Other outcomes keep an old value while the window moves on, which would fake a deviation.
         if (state.LastOutcome is not (RefreshOutcomeKind.Changed or RefreshOutcomeKind.Unchanged))
@@ -51,7 +51,7 @@ public sealed class UsageHistory
             return;
         }
 
-        RecordRate(meter, used, now);
+        RecordRate(meter, used, now, week);
         RecordDay(meter, used, now);
 
         if (_dirty && !(now - _lastSave < SaveSpacing))
@@ -69,9 +69,9 @@ public sealed class UsageHistory
         }
     }
 
-    private void RecordRate(ProviderMeter meter, double used, DateTimeOffset now)
+    private void RecordRate(ProviderMeter meter, double used, DateTimeOffset now, WorkWeek? week)
     {
-        if (PaceCalculator.Calculate(used, meter.ResetAt, meter.WindowLength, now) is not { } pace)
+        if (PaceCalculator.Calculate(used, meter.ResetAt, meter.WindowLength, now, week) is not { } pace)
         {
             return;
         }

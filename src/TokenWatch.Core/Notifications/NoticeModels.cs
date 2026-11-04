@@ -21,6 +21,8 @@ public sealed record Notice(ToolId? Tool, NoticeKind Kind, string Title, string 
 
 public sealed record NoticeSettings(bool Enabled, ThresholdMode Mode, bool Reset, bool UnderUse)
 {
+    public WorkWeek? WorkWeek { get; init; }
+
     public static NoticeSettings From(AppSettings settings) => new(
         settings.NotificationsEnabled,
         settings.ThresholdMode,

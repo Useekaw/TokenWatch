@@ -45,8 +45,6 @@ internal sealed class ReadoutHost : IDisposable
             settings.ReadoutDocked,
             taskbarIsLight,
             settings.ReadoutMonochrome,
-            settings.ReadoutCompact,
-            settings.ReadoutUltraCompact,
             settings.ReadoutTextSize);
 
         var placementChanged = _settings is not { } old
