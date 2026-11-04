@@ -15,6 +15,13 @@ internal static class AutostartRegistry
 
     public static void Apply(bool enabled, string exePath, ILogger log)
     {
+        // Without a known path an empty command would land in the Run key.
+        if (exePath.Length == 0)
+        {
+            log.LogWarning("Autostart not changed: path of the exe unknown");
+            return;
+        }
+
         try
         {
             using var key = Registry.CurrentUser.CreateSubKey(RunKey);
