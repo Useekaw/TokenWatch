@@ -134,6 +134,7 @@ public sealed class FakeUsageProvider(
                     Used = 6058,
                     Limit = 55000,
                     ResetAt = month,
+                    WindowLength = month - month.AddMonths(-1),
                     Text = $"{formatter.Count(6058)} / {formatter.Count(55000)}",
                     ContinuesPastLimit = true,
                 },

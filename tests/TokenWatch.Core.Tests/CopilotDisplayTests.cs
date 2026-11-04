@@ -4,7 +4,7 @@ using TokenWatch.Core.Parsing;
 
 namespace TokenWatch.Core.Tests;
 
-// Copilot goes through the same display rules as the other tools, without a window and so without pace.
+// Copilot goes through the same display rules as the other tools, its window is the month up to the reset.
 public sealed class CopilotDisplayTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 4, 12, 0, 0, TimeSpan.Zero);
@@ -19,6 +19,7 @@ public sealed class CopilotDisplayTests
             Used = used,
             Limit = 55000,
             ResetAt = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero),
+            WindowLength = TimeSpan.FromDays(30),
             Text = "6.058 / 55.000",
             ContinuesPastLimit = true,
         };
@@ -27,20 +28,20 @@ public sealed class CopilotDisplayTests
         new(CopilotUsagePayload.PremiumMeter, "Genutzte Credits", MeterKind.Count) { Used = 5724 };
 
     [Fact]
-    public void Quota_shows_percent_without_pace_on_the_card()
+    public void Quota_shows_percent_and_monthly_pace_on_the_card()
     {
         var card = Assert.Single(PopoverContent.Describe(State(Quota(6058)), German, Now).Cards);
 
         Assert.Equal("11 %", card.Value);
         Assert.Equal("6.058 / 55.000", card.SecondaryText);
-        Assert.Null(card.Pace);
-        Assert.Null(card.ForecastLine);
+        Assert.Equal(11.67, card.Pace!.ElapsedPercent, 2);
+        Assert.Equal("Prognose 94 % (78–111 %)", card.ForecastLine?.Split(',')[0]);
         Assert.NotNull(card.ResetLine);
         Assert.Equal(DangerLevel.Normal, card.Danger);
     }
 
     [Fact]
-    public void Readout_shows_the_percent_without_pace()
+    public void Readout_shows_the_percent_and_no_arrow_close_to_pace()
     {
         var states = new Dictionary<ToolId, ProviderState> { [ToolId.Copilot] = State(Quota(6058)) };
 
@@ -49,6 +50,14 @@ public sealed class CopilotDisplayTests
         Assert.Equal("COP", segment.Label);
         Assert.Equal("11%", segment.Value);
         Assert.Equal(PaceDirection.None, segment.Pace);
+    }
+
+    [Fact]
+    public void Quota_ahead_of_the_month_gets_an_arrow_in_the_readout()
+    {
+        var states = new Dictionary<ToolId, ProviderState> { [ToolId.Copilot] = State(Quota(11000)) };
+
+        Assert.Equal(PaceDirection.Over, ReadoutDisplay.Describe(states, new ReadoutOptions(), German, Now).Segments[0].Pace);
     }
 
     [Fact]

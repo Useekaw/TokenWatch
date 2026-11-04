@@ -32,7 +32,7 @@ public sealed class CopilotUsagePayloadTests
         Assert.Equal(11.01, meter.UsedPercent!.Value, 2);
         Assert.Equal("6.058 / 55.000", meter.Text);
         Assert.Equal(December, meter.ResetAt);
-        Assert.Null(meter.WindowLength);
+        Assert.Equal(TimeSpan.FromDays(30), meter.WindowLength);
         Assert.True(meter.ContinuesPastLimit);
     }
 
@@ -90,6 +90,18 @@ public sealed class CopilotUsagePayloadTests
     [Fact]
     public void Without_overage_the_meter_stops_at_the_limit() =>
         Assert.False(Parse(Premium("""{"entitlement":300,"remaining":0,"overage_permitted":false}""")).Meters[0].ContinuesPastLimit);
+
+    [Fact]
+    public void Window_is_the_calendar_month_before_the_reset()
+    {
+        var json = """{"quota_reset_date_utc":"2026-03-01T00:00:00Z","quota_snapshots":{"premium_interactions":{"entitlement":300,"remaining":100}}}""";
+
+        Assert.Equal(TimeSpan.FromDays(28), Parse(json).Meters[0].WindowLength);
+    }
+
+    [Fact]
+    public void Without_reset_there_is_no_window() =>
+        Assert.Null(Parse("""{"quota_snapshots":{"premium_interactions":{"entitlement":300,"remaining":100}}}""").Meters[0].WindowLength);
 
     [Fact]
     public void Bare_reset_date_counts_as_utc()

@@ -8,7 +8,7 @@ namespace TokenWatch.Core.Parsing;
 public sealed record CopilotUsage(string? Plan, IReadOnlyList<ProviderMeter> Meters, bool SubscriptionEnded);
 
 // Since June 2026 GitHub bills in AI credits, the quota still arrives as premium_interactions.
-// Copilot has no rolling window, so no meter gets a WindowLength and there is no pace.
+// The window of a quota runs from the reset one calendar month earlier to the next reset, so pace works per month.
 public static class CopilotUsagePayload
 {
     public const string PremiumMeter = "premium";
@@ -78,6 +78,7 @@ public static class CopilotUsagePayload
             Used = used,
             Limit = entitlement,
             ResetAt = reset,
+            WindowLength = MonthBefore(reset),
             Text = $"{formatter.Count(used)} / {formatter.Count(entitlement)}",
             ContinuesPastLimit = IsTrue(snapshot, "overage_permitted"),
         };
@@ -94,14 +95,19 @@ public static class CopilotUsagePayload
         }
 
         var used = Math.Max(0, total - left);
+        var chatReset = reset ?? DateOf(Text(root, "limited_user_reset_date"));
         return new ProviderMeter(ChatMeter, text.ChatQuota, MeterKind.Percent)
         {
             Used = used,
             Limit = total,
-            ResetAt = reset ?? DateOf(Text(root, "limited_user_reset_date")),
+            ResetAt = chatReset,
+            WindowLength = MonthBefore(chatReset),
             Text = $"{formatter.Count(used)} / {formatter.Count(total)}",
         };
     }
+
+    // From 2026-12-01 back to 2026-11-01 is 30 days, back from 2026-03-01 it is 28.
+    private static TimeSpan? MonthBefore(DateTimeOffset? reset) => reset - reset?.AddMonths(-1);
 
     private static DateTimeOffset? ResetOf(JsonElement root) =>
         DateOf(Text(root, "quota_reset_date_utc")) ?? DateOf(Text(root, "quota_reset_date"));

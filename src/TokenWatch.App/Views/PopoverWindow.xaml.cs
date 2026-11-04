@@ -242,7 +242,7 @@ public partial class PopoverWindow : Window
         Status.Visibility = Visibility.Visible;
         Status.Text = UsageDisplay.DescribeStatus(state, _options, now).Text;
         RenderContent(PopoverContent.Describe(state, _options, now));
-        RenderCharts(tool, state, now);
+        RenderCharts(tool, now);
         RenderMute(tool, state);
     }
 
@@ -373,13 +373,11 @@ public partial class PopoverWindow : Window
         }
     }
 
-    private void RenderCharts(ToolId tool, ProviderState state, DateTimeOffset now)
+    private void RenderCharts(ToolId tool, DateTimeOffset now)
     {
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, _options.TimeZone).DateTime);
 
-        // Pace and daily peaks need a rolling window, Copilot only has a monthly quota.
-        if (UsageDisplay.SelectTrayMeter(state.Snapshot)?.WindowLength is not null
-            && _charts.History.TryGetValue(tool, out var history))
+        if (_charts.History.TryGetValue(tool, out var history))
         {
             _rate.Show(UsageRateChart.Describe(history.RatePoints, now), _chartText, _format);
             Body.Children.Add(_rate);
