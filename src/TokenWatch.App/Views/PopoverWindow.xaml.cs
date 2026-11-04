@@ -472,7 +472,7 @@ public partial class PopoverWindow : Window
     // except for a pinned panel that has grown past the top of the work area.
     private void Align()
     {
-        var height = Panel.ActualHeight;
+        var height = WantedHeight();
         var position = Pinned && _settings.PopoverLeft is { } left && _settings.PopoverBottom is { } bottom
             ? PopoverPlacement.Pinned(left, bottom, PanelWidth, height, _work)
             : PopoverPlacement.Anchored(_placedAt, PanelWidth, height, _work);
@@ -504,6 +504,12 @@ public partial class PopoverWindow : Window
             ? new ScreenPoint(left, bottom - 1)
             : null;
 
+    // The height the content asks for, at most the work area. ActualHeight does not do: a panel squeezed
+    // by its margin measures exactly the room it got, so the clamp never moves its edge and it scrolls instead.
+    private double WantedHeight() =>
+        Math.Min(Panel.MaxHeight, Panel.ActualHeight - Scroller.ActualHeight + Body.DesiredSize.Height);
+
+    // Also for the body: content that grows inside a squeezed panel does not resize the panel.
     private void OnPanelSized(object sender, SizeChangedEventArgs e)
     {
         if (IsVisible)
@@ -535,7 +541,7 @@ public partial class PopoverWindow : Window
         }
 
         var cursor = ScreenInfo.Cursor();
-        var height = Panel.ActualHeight;
+        var height = WantedHeight();
         var position = PopoverPlacement.Pinned(
             start.X + cursor.X - from.X, start.Y + cursor.Y - from.Y, PanelWidth, height, _work);
 

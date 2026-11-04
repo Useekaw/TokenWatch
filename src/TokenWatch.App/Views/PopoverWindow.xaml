@@ -46,7 +46,7 @@
             </Grid>
             <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Style="{StaticResource SmallText}" Margin="4,6,4,0" />
             <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel x:Name="Body" />
+                <StackPanel x:Name="Body" SizeChanged="OnPanelSized" />
             </ScrollViewer>
         </DockPanel>
     </Border>
