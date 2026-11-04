@@ -21,7 +21,7 @@ public partial class ReadoutWindow : Window
 {
     // The logo sits a little larger than the text, its marks have margins of their own.
     private const double LogoGrow = 2;
-    private const double WindowGap = 7;
+    private const double WindowGap = 5;
 
     private static readonly Brush Idle = Frozen(0xFF, 0x8E, 0x8E, 0x93);
     private static readonly Brush Caution = Frozen(0xFF, 0xFF, 0x95, 0x00);
@@ -159,12 +159,18 @@ public partial class ReadoutWindow : Window
         logo.VerticalAlignment = VerticalAlignment.Center;
         row.Children.Add(logo);
 
-        var gap = 5.0;
+        var first = true;
         foreach (var value in segment.Values)
         {
+            // A middle dot keeps the windows of one tool apart.
+            if (!first)
+            {
+                row.Children.Add(Text("·", size, secondary, FontWeights.Normal, new Thickness(WindowGap, 0, 0, 0)));
+            }
+
             var tone = ToneBrush(ReadoutDisplay.ToneOf(value.Danger, look.Monochrome), text);
-            row.Children.Add(Text(value.Value, size, tone, FontWeights.SemiBold, new Thickness(gap, 0, 0, 0)));
-            gap = WindowGap;
+            row.Children.Add(Text(value.Value, size, tone, FontWeights.SemiBold, new Thickness(first ? 5 : WindowGap, 0, 0, 0)));
+            first = false;
 
             if (value.Pace is { } pace)
             {

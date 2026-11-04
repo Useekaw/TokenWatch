@@ -188,7 +188,7 @@ public partial class SettingsWindow : Window
             var toggle = new ToggleButton
             {
                 Content = _text.ShortDays[index],
-                Style = (Style)FindResource("TabButton"),
+                Style = (Style)FindResource("DayButton"),
                 IsChecked = on,
             };
 
