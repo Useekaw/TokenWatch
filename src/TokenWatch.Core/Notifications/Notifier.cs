@@ -154,7 +154,7 @@ public sealed class Notifier
                 reset.Add(meter.Label);
             }
 
-            if (!muted && settings.Enabled && settings.UnderUse && UnderUse(tool, meter, value, entry, now) is { } under)
+            if (!muted && settings.Enabled && settings.UnderUse && UnderUse(tool, meter, value, entry, settings.WorkWeek, now) is { } under)
             {
                 notices.Add(under);
             }
@@ -241,7 +241,13 @@ public sealed class Notifier
         return new Notice(tool, NoticeKind.Threshold, _text.ThresholdTitle(tool.ToString(), meter.Label, _format.Percent(highest)), body);
     }
 
-    private Notice? UnderUse(ToolId tool, ProviderMeter meter, double value, MeterNotices entry, DateTimeOffset now)
+    private Notice? UnderUse(
+        ToolId tool,
+        ProviderMeter meter,
+        double value,
+        MeterNotices entry,
+        WorkWeek? week,
+        DateTimeOffset now)
     {
         if (meter.WindowLength is not { } window || window <= TimeSpan.Zero || meter.ResetAt is not { } reset)
         {
@@ -249,12 +255,13 @@ public sealed class Notifier
         }
 
         var remaining = reset - now;
-        if (remaining <= TimeSpan.Zero || remaining > window)
+        if (remaining <= TimeSpan.Zero || remaining > window
+            || PaceCalculator.ElapsedPercent(reset, window, now, week) is not { } share)
         {
             return null;
         }
 
-        var elapsed = Math.Round((window - remaining) / window * 100, Digits);
+        var elapsed = Math.Round(share, Digits);
         if (elapsed is < UnderUseFrom or > UnderUseUntil)
         {
             return null;

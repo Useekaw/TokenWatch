@@ -513,6 +513,20 @@ public sealed class NotifierTests : IDisposable
         Assert.Equal(expected, UnderUse(New(), used, 240).Any(notice => notice.Kind == NoticeKind.UnderUse));
 
     [Fact]
+    public void Under_use_follows_the_work_days()
+    {
+        // Week from Monday 2026-11-02, Thursday 18:00: 54 % of the calendar, 75 % of five work days.
+        var reset = new DateTimeOffset(2026, 11, 9, 0, 0, 0, TimeSpan.Zero);
+        var thursday = new DateTimeOffset(2026, 11, 5, 18, 0, 0, TimeSpan.Zero);
+        var meter = Meter(30, Week, reset, TimeSpan.FromDays(7));
+        var workDays = On with { WorkWeek = new WorkWeek(WorkDays.All & ~(WorkDays.Saturday | WorkDays.Sunday), TimeZoneInfo.Utc) };
+
+        Assert.Empty(New().Evaluate(States(meter), On, thursday));
+        var notice = Assert.Single(New().Evaluate(States(meter), workDays, thursday));
+        Assert.Equal("Hochrechnung 40 % bis zum Reset in 3 T. 6 Std.", notice.Body);
+    }
+
+    [Fact]
     public void Meters_without_a_window_give_no_under_use() =>
         Assert.Empty(New().Evaluate(States(Meter(10, resetAt: Now.AddMinutes(60))), On, Now));
 

@@ -95,9 +95,9 @@ internal static class JsonFile
     {
         try
         {
-            // The enum converter also takes plain numbers, those must name a known value.
+            // The enum converter also takes plain numbers, those must name a known value or known flags.
             var result = value.Deserialize(property.PropertyType, Options);
-            if (result is Enum known && !Enum.IsDefined(known.GetType(), known))
+            if (result is Enum known && !IsKnown(known))
             {
                 return false;
             }
@@ -108,6 +108,18 @@ internal static class JsonFile
         {
             return false;
         }
+    }
+
+    private static bool IsKnown(Enum value)
+    {
+        var type = value.GetType();
+        if (!type.IsDefined(typeof(FlagsAttribute), inherit: false))
+        {
+            return Enum.IsDefined(type, value);
+        }
+
+        var all = Enum.GetValues(type).Cast<Enum>().Aggregate(0L, (bits, flag) => bits | Convert.ToInt64(flag));
+        return (Convert.ToInt64(value) & ~all) == 0;
     }
 
     private static void KeepCorrupt(string path)

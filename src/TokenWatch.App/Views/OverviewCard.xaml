@@ -23,10 +23,8 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <Border Width="14" Height="14" CornerRadius="4" Background="{DynamicResource Track}" VerticalAlignment="Center">
-                    <TextBlock x:Name="Mark" FontFamily="{StaticResource AppFont}" FontSize="8" FontWeight="SemiBold"
-                               Foreground="{DynamicResource PrimaryText}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                </Border>
+                <ContentControl x:Name="Mark" Width="14" Height="14" Focusable="False" IsTabStop="False"
+                                Foreground="{DynamicResource PrimaryText}" VerticalAlignment="Center" />
                 <TextBlock x:Name="ToolName" Grid.Column="1" Style="{StaticResource BaseText}" FontWeight="SemiBold" Margin="5,0,0,0" VerticalAlignment="Center" />
                 <TextBlock x:Name="Plan" Grid.Column="2" Style="{StaticResource SmallText}" Foreground="{DynamicResource TertiaryText}" Margin="6,0,0,0" VerticalAlignment="Center" />
                 <Ellipse x:Name="Dot" Grid.Column="3" Width="6" Height="6" VerticalAlignment="Center" />

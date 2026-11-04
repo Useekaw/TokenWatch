@@ -7,7 +7,6 @@ public sealed record OverviewWindow(string Id, string Label, string Value, doubl
 // Status and NeedsSignIn match the tray icon, so the dot and the icon never disagree.
 public sealed record ProviderCard(
     ToolId Tool,
-    string Mark,
     string Name,
     string? Plan,
     DangerLevel Status,
@@ -43,7 +42,7 @@ public static class OverviewContent
         if (meters.Count == 0 || tray.ShowsWarning)
         {
             return new ProviderCard(
-                state.Id, MarkOf(state.Id), name, state.Snapshot?.Plan, tray.Danger, tray.ShowsWarning, [], null, null,
+                state.Id, name, state.Snapshot?.Plan, tray.Danger, tray.ShowsWarning, [], null, null,
                 meters.Count == 0 ? PopoverContent.Hint(state, options, now) : UsageDisplay.DescribeStatus(state, options, now).Text);
         }
 
@@ -64,7 +63,6 @@ public static class OverviewContent
 
         return new ProviderCard(
             state.Id,
-            MarkOf(state.Id),
             name,
             state.Snapshot?.Plan,
             tray.Danger,
@@ -75,14 +73,6 @@ public static class OverviewContent
             null);
     }
 
-    // All three names start with C, one letter would not tell them apart.
-    public static string MarkOf(ToolId tool) => tool switch
-    {
-        ToolId.Claude => "Cl",
-        ToolId.Codex => "Cx",
-        ToolId.Copilot => "Cp",
-        _ => tool.ToString()[..2],
-    };
 
     private static string? Recommendation(
         IReadOnlyDictionary<ToolId, ProviderState> states,
@@ -91,14 +81,14 @@ public static class OverviewContent
     {
         var text = UiText.For(options.Language);
 
-        return BestTool.Recommend(states, now) switch
+        return BestTool.Recommend(states, now, options.WorkWeek) switch
         {
             { Kind: RecommendationKind.Switch, From: { } from, To: { } to, FromBlocked: true } =>
                 text.SwitchFromBlocked(from.ToString(), to.ToString()),
             { Kind: RecommendationKind.Switch, From: { } from, To: { } to } =>
                 text.SwitchFromTight(from.ToString(), to.ToString()),
             { Kind: RecommendationKind.AllTight } =>
-                states.Values.Count(state => BestTool.Assess(state, now).Available) == 2 ? text.BothTight : text.AllTight,
+                states.Values.Count(state => BestTool.Assess(state, now, options.WorkWeek).Available) == 2 ? text.BothTight : text.AllTight,
             _ => null,
         };
     }

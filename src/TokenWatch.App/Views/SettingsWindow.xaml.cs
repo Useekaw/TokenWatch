@@ -1,4 +1,5 @@
 using System.IO;
+using System.Numerics;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -118,7 +119,10 @@ public partial class SettingsWindow : Window
                 Row(_text.WeekStart, _text.WeekStartHint, Choice(
                     settings.WeekStart,
                     [(DayOfWeek.Monday, _text.Monday), (DayOfWeek.Sunday, _text.Sunday)],
-                    value => Change(current => current with { WeekStart = value })))));
+                    value => Change(current => current with { WeekStart = value }))),
+                Row(_text.Pin, _text.PinHint, Switch(
+                    settings.PopoverPinned,
+                    on => Change(current => current with { PopoverPinned = on })))));
     }
 
     private UIElement Display()
@@ -138,36 +142,70 @@ public partial class SettingsWindow : Window
                     settings.ReadoutDocked,
                     value => Change(current => current with { ReadoutDocked = value })), on)),
             Group(
-                Column(_text.Mode, Choice(
-                    settings.ReadoutMode,
-                    [
-                        (ReadoutMode.FiveHour, _text.ModeFiveHour),
-                        (ReadoutMode.FiveHourPace, _text.ModeFiveHourPace),
-                        (ReadoutMode.TimeLeft, _text.ModeTimeLeft),
-                        (ReadoutMode.FiveHourTime, _text.ModeFiveHourTime),
-                        (ReadoutMode.Week, _text.ModeWeek),
-                        (ReadoutMode.FiveHourWeek, _text.ModeFiveHourWeek),
-                    ],
-                    value => Change(current => current with { ReadoutMode = value }),
-                    columns: 3), on),
+                Row(_text.FiveHour, _text.FiveHourHint, Switch(
+                    settings.ReadoutFiveHour,
+                    value => Change(current => current with { ReadoutFiveHour = value })), on),
+                Row(_text.Week, _text.WeekHint, Switch(
+                    settings.ReadoutWeek,
+                    value => Change(current => current with { ReadoutWeek = value })), on),
+                Row(_text.Pace, _text.PaceHint, Switch(
+                    settings.ReadoutPace,
+                    value => Change(current => current with { ReadoutPace = value })), on),
+                Row(_text.TimeLeft, _text.TimeLeftHint, Switch(
+                    settings.ReadoutTimeLeft,
+                    value => Change(current => current with { ReadoutTimeLeft = value })), on),
                 Row(_text.ShowRemaining, _text.ShowRemainingHint, Switch(
                     settings.ReadoutShowRemaining,
                     value => Change(current => current with { ReadoutShowRemaining = value })), on)),
             Group(
-                Row(_text.Compact, _text.CompactHint, Switch(
-                    settings.ReadoutCompact,
-                    value => Change(current => current with { ReadoutCompact = value })), on),
-                Row(_text.UltraCompact, _text.UltraCompactHint, Switch(
-                    settings.ReadoutUltraCompact,
-                    value => Change(current => current with { ReadoutUltraCompact = value })), on),
                 Row(_text.Monochrome, _text.MonochromeHint, Switch(
                     settings.ReadoutMonochrome,
                     value => Change(current => current with { ReadoutMonochrome = value })), on),
                 Row(_text.TextSize, null, Choice(
                     settings.ReadoutTextSize,
                     [(ReadoutTextSize.Small, _text.Small), (ReadoutTextSize.Normal, _text.Normal), (ReadoutTextSize.Large, _text.Large)],
-                    value => Change(current => current with { ReadoutTextSize = value })), on)));
+                    value => Change(current => current with { ReadoutTextSize = value })), on)),
+            Group(Column(_text.WorkDays, Days(settings.WorkDays), hint: _text.WorkDaysHint)));
     }
+
+    // Monday first, as the flags. The last day left stays locked, without one no time would pass.
+    private Border Days(WorkDays current)
+    {
+        var days = new UniformGrid { Rows = 1 };
+        var week = new[]
+        {
+            DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday,
+            DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday,
+        };
+        var normalized = WorkWeek.Normalize(current);
+        var last = BitOperations.PopCount((uint)normalized) == 1;
+
+        for (var index = 0; index < week.Length; index++)
+        {
+            var day = week[index];
+            var on = normalized.HasFlag(WorkWeek.FlagOf(day));
+            var toggle = new ToggleButton
+            {
+                Content = _text.ShortDays[index],
+                Style = (Style)FindResource("TabButton"),
+                IsChecked = on,
+                IsEnabled = !(on && last),
+            };
+            AutomationProperties.SetName(toggle, _text.ShortDays[index]);
+            toggle.Click += (_, _) =>
+            {
+                Change(settings => settings with { WorkDays = WorkWeek.Toggle(WorkWeek.Normalize(settings.WorkDays), day, toggle.IsChecked == true) });
+                Refresh();
+            };
+            days.Children.Add(toggle);
+        }
+
+        return Themed(
+            new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(2), Child = days },
+            Border.BackgroundProperty,
+            "Track");
+    }
+
 
     private UIElement Notifications()
     {
@@ -389,7 +427,7 @@ public partial class SettingsWindow : Window
     }
 
     // Label above, for a control too wide to sit next to it.
-    private StackPanel Column(string label, FrameworkElement control, bool enabled = true)
+    private StackPanel Column(string label, FrameworkElement control, bool enabled = true, string? hint = null)
     {
         AutomationProperties.SetName(control, label);
         control.Margin = new Thickness(0, 8, 0, 0);
@@ -397,6 +435,13 @@ public partial class SettingsWindow : Window
 
         var column = new StackPanel { Margin = new Thickness(0, 11, 0, 11), IsEnabled = enabled, Opacity = enabled ? 1 : 0.5 };
         column.Children.Add(Wrapped(label, "BaseText"));
+        if (hint is not null)
+        {
+            var small = Wrapped(hint, "SmallText");
+            small.Margin = new Thickness(0, 2, 0, 0);
+            column.Children.Add(small);
+        }
+
         column.Children.Add(control);
         return column;
     }

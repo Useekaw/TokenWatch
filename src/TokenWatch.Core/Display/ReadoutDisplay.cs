@@ -4,17 +4,6 @@ using TokenWatch.Core.Storage;
 
 namespace TokenWatch.Core.Display;
 
-// The six modes from the design, section tray and readout. "5h" is the tray meter, "week" the week slot.
-public enum ReadoutMode
-{
-    FiveHour,
-    FiveHourPace,
-    TimeLeft,
-    FiveHourTime,
-    Week,
-    FiveHourWeek,
-}
-
 public enum ReadoutTextSize
 {
     Small,
@@ -31,26 +20,36 @@ public enum ReadoutTone
     Alert,
 }
 
+// Four switches instead of the six modes of the design. "5h" is the tray meter, "week" the week slot;
+// pace and time left go with every window shown.
 public sealed record ReadoutOptions(
-    ReadoutMode Mode = ReadoutMode.FiveHourPace,
-    bool Compact = false,
-    bool UltraCompact = false,
+    bool FiveHour = true,
+    bool Week = false,
+    bool Pace = true,
+    bool TimeLeft = false,
     bool ShowRemaining = false)
 {
     public static ReadoutOptions From(AppSettings settings) => new(
-        settings.ReadoutMode,
-        settings.ReadoutCompact,
-        settings.ReadoutUltraCompact,
+        settings.ReadoutFiveHour,
+        settings.ReadoutWeek,
+        settings.ReadoutPace,
+        settings.ReadoutTimeLeft,
         settings.ReadoutShowRemaining);
 }
 
-public sealed record ReadoutSegment(
-    ToolId Tool,
-    string Label,
+// One window: its value, the pace deviation and the time until its reset, each only when switched on.
+public sealed record ReadoutValue(
     string Value,
-    string? Second,
-    DangerLevel Danger,
-    PaceDirection Pace);
+    string? Pace,
+    PaceDirection Direction,
+    string? TimeLeft,
+    DangerLevel Danger);
+
+// Without values the segment shows only the logo, it stays clickable.
+public sealed record ReadoutSegment(ToolId Tool, IReadOnlyList<ReadoutValue> Values)
+{
+    public DangerLevel Danger => Values.Count == 0 ? DangerLevel.Idle : Values.Max(value => value.Danger);
+}
 
 public sealed record ReadoutModel(IReadOnlyList<ReadoutSegment> Segments, int Overflow);
 
@@ -111,48 +110,62 @@ public static class ReadoutDisplay
         return $"{value.Minutes}m";
     }
 
-    public static string LabelOf(ToolId tool) => tool switch
-    {
-        ToolId.Claude => "CLA",
-        ToolId.Codex => "COD",
-        ToolId.Copilot => "COP",
-        _ => tool.ToString().ToUpperInvariant()[..3],
-    };
-
     private static ReadoutSegment Segment(ProviderState state, ReadoutOptions options, DisplayOptions display, DateTimeOffset now)
     {
-        var configured = state.IsConfigured && state.LastOutcome != RefreshOutcomeKind.NeedsCredential;
-        var shortMeter = UsageDisplay.SelectTrayMeter(state.Snapshot);
-        var weekMeter = WeekMeter(state.Snapshot);
-        var main = options.Mode == ReadoutMode.Week ? weekMeter ?? shortMeter : shortMeter;
-
-        if (main is null)
+        if (!options.FiveHour && !options.Week)
         {
-            return new ReadoutSegment(state.Id, LabelOf(state.Id), NoValue, null, DangerLevel.Idle, PaceDirection.None);
+            return new ReadoutSegment(state.Id, []);
         }
 
-        var shown = UsageDisplay.Describe(main, display, now, configured);
-        var value = options.Mode == ReadoutMode.TimeLeft
-            ? TimeLeft(main, display, now)
-            : Value(main, options, display, now);
-
-        string? second = options.Mode switch
+        var configured = state.IsConfigured && state.LastOutcome != RefreshOutcomeKind.NeedsCredential;
+        var windows = Windows(state.Snapshot, options);
+        if (windows.Count == 0)
         {
-            ReadoutMode.FiveHourPace when shown.Delta.Arrow is { } arrow =>
-                $"{arrow}{Rounded(shown.Delta.Points)}",
-            ReadoutMode.FiveHourTime => TimeLeft(main, display, now) is var left && left != NoValue ? left : null,
-            ReadoutMode.FiveHourWeek when weekMeter is not null && weekMeter != shortMeter =>
-                Value(weekMeter, options, display, now),
-            _ => null,
-        };
+            return new ReadoutSegment(state.Id, [new ReadoutValue(NoValue, null, PaceDirection.None, null, DangerLevel.Idle)]);
+        }
 
         return new ReadoutSegment(
             state.Id,
-            LabelOf(state.Id),
-            value,
-            options.Compact || options.UltraCompact ? null : second,
-            shown.Danger,
-            shown.Delta.Direction);
+            windows.Select(meter => Window(meter, options, display, now, configured)).ToList());
+    }
+
+    // With 5h on, the week shows only when it is another meter, so nothing doubles. With 5h off it falls back
+    // to the tray meter, a tool without a week (Codex, Copilot) would show nothing otherwise.
+    private static List<ProviderMeter> Windows(ProviderUsageSnapshot? snapshot, ReadoutOptions options)
+    {
+        var shortMeter = UsageDisplay.SelectTrayMeter(snapshot);
+        var weekMeter = WeekMeter(snapshot);
+        var windows = new List<ProviderMeter>();
+
+        if (options.FiveHour && shortMeter is not null)
+        {
+            windows.Add(shortMeter);
+        }
+
+        var week = options.FiveHour ? (weekMeter != shortMeter ? weekMeter : null) : weekMeter ?? shortMeter;
+        if (options.Week && week is not null)
+        {
+            windows.Add(week);
+        }
+
+        return windows;
+    }
+
+    private static ReadoutValue Window(
+        ProviderMeter meter,
+        ReadoutOptions options,
+        DisplayOptions display,
+        DateTimeOffset now,
+        bool configured)
+    {
+        var shown = UsageDisplay.Describe(meter, display, now, configured);
+        var pace = options.Pace && shown.Delta.Arrow is { } arrow ? $"{arrow}{Rounded(shown.Delta.Points)}" : null;
+        var value = Value(meter, options, display, now);
+
+        // At the limit the value already is the time left.
+        var left = options.TimeLeft && TimeLeft(meter, display, now) is var time && time != NoValue && time != value ? time : null;
+
+        return new ReadoutValue(value, pace, shown.Delta.Direction, left, shown.Danger);
     }
 
     private static ProviderMeter? WeekMeter(ProviderUsageSnapshot? snapshot) =>

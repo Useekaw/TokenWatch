@@ -30,7 +30,7 @@ public static class BestTool
     private static readonly TimeSpan HealthyAir = TimeSpan.FromMinutes(90);
     private static readonly TimeSpan MoreAir = TimeSpan.FromMinutes(30);
 
-    public static ToolAssessment Assess(ProviderState state, DateTimeOffset now)
+    public static ToolAssessment Assess(ProviderState state, DateTimeOffset now, WorkWeek? week = null)
     {
         var meter = UsageDisplay.SelectTrayMeter(state.Snapshot);
         var updated = state.LastUpdated ?? state.Snapshot?.RefreshedAt;
@@ -48,7 +48,7 @@ public static class BestTool
             return new ToolAssessment(state.Id, true, true, true, false, false, TimeSpan.Zero);
         }
 
-        var pace = PaceCalculator.Calculate(used, meter.ResetAt, meter.WindowLength, now);
+        var pace = PaceCalculator.Calculate(used, meter.ResetAt, meter.WindowLength, now, week);
         var eta = Whole(pace?.BurnRateEta);
         var untilReset = meter.ResetAt is { } reset && reset > now ? reset - now : (TimeSpan?)null;
         var air = eta ?? untilReset;
@@ -59,11 +59,14 @@ public static class BestTool
         return new ToolAssessment(state.Id, true, false, endangered, healthy, endangered && pace?.Projected is null, air);
     }
 
-    public static ToolRecommendation? Recommend(IReadOnlyDictionary<ToolId, ProviderState> states, DateTimeOffset now)
+    public static ToolRecommendation? Recommend(
+        IReadOnlyDictionary<ToolId, ProviderState> states,
+        DateTimeOffset now,
+        WorkWeek? week = null)
     {
         var available = states.Values
             .OrderBy(state => state.Id)
-            .Select(state => Assess(state, now))
+            .Select(state => Assess(state, now, week))
             .Where(assessment => assessment.Available)
             .ToList();
         var triggers = available.Where(assessment => assessment.Endangered && !assessment.LowConfidence).ToList();

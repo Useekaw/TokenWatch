@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using TokenWatch.Core.Charts;
 using TokenWatch.Core.Display;
 using TokenWatch.Core.Models;
@@ -21,9 +22,10 @@ public sealed record AppSettings
     public bool UnderUseNotice { get; init; }
     public bool ReadoutEnabled { get; init; } = true;
     public bool ReadoutDocked { get; init; } = true;
-    public ReadoutMode ReadoutMode { get; init; } = ReadoutMode.FiveHourPace;
-    public bool ReadoutCompact { get; init; }
-    public bool ReadoutUltraCompact { get; init; }
+    public bool ReadoutFiveHour { get; init; } = true;
+    public bool ReadoutWeek { get; init; }
+    public bool ReadoutPace { get; init; } = true;
+    public bool ReadoutTimeLeft { get; init; }
     public bool ReadoutMonochrome { get; init; }
     public ReadoutTextSize ReadoutTextSize { get; init; } = ReadoutTextSize.Normal;
     public bool ReadoutShowRemaining { get; init; }
@@ -32,6 +34,17 @@ public sealed record AppSettings
     public bool ClaudeEnabled { get; init; } = true;
     public bool CodexEnabled { get; init; } = true;
     public bool CopilotEnabled { get; init; } = true;
+    public WorkDays WorkDays { get; init; } = WorkDays.All;
+
+    // Up to Q11a the readout had six modes and two compact switches. Read once, never written again.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LegacyReadoutMode? ReadoutMode { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ReadoutCompact { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ReadoutUltraCompact { get; init; }
 
     // At least one tool stays on, otherwise no tray icon would be left to reach the app.
     public IReadOnlySet<ToolId> DisabledTools()
@@ -49,12 +62,49 @@ public sealed record AppSettings
         _ => this with { CopilotEnabled = enabled },
     };
 
+    public WorkWeek WorkWeek(TimeZoneInfo timeZone) => new(WorkDays, timeZone);
+
+    // Maps the old mode onto the four switches. Compact kept only the main value, except for time left,
+    // where the time was the main value.
+    public AppSettings Migrated()
+    {
+        if (ReadoutMode is null && ReadoutCompact is null && ReadoutUltraCompact is null)
+        {
+            return this;
+        }
+
+        var mode = ReadoutMode ?? LegacyReadoutMode.FiveHourPace;
+        var compact = ReadoutCompact == true || ReadoutUltraCompact == true;
+
+        return this with
+        {
+            ReadoutFiveHour = mode != LegacyReadoutMode.Week,
+            ReadoutWeek = mode is LegacyReadoutMode.Week || (mode is LegacyReadoutMode.FiveHourWeek && !compact),
+            ReadoutPace = mode is LegacyReadoutMode.FiveHourPace && !compact,
+            ReadoutTimeLeft = mode is LegacyReadoutMode.TimeLeft || (mode is LegacyReadoutMode.FiveHourTime && !compact),
+            ReadoutMode = null,
+            ReadoutCompact = null,
+            ReadoutUltraCompact = null,
+        };
+    }
+
     private bool IsSwitchedOn(ToolId tool) => tool switch
     {
         ToolId.Claude => ClaudeEnabled,
         ToolId.Codex => CodexEnabled,
         _ => CopilotEnabled,
     };
+}
+
+// The six readout modes up to Q11a, kept only to read old settings files.
+public enum LegacyReadoutMode
+{
+    FiveHour,
+    FiveHourPace,
+    TimeLeft,
+    FiveHourTime,
+    Week,
+    FiveHourWeek,
 }
 
 // One instance per app, so the popover and the settings window never overwrite each other's changes.
@@ -66,7 +116,8 @@ public sealed class SettingsStore(StoragePaths paths)
 
     public AppSettings Current => _current ??= Load();
 
-    public AppSettings Load() => _current = JsonFile.ReadFields<AppSettings>(paths.Settings) ?? new AppSettings();
+    public AppSettings Load() =>
+        _current = (JsonFile.ReadFields<AppSettings>(paths.Settings) ?? new AppSettings()).Migrated();
 
     public void Save(AppSettings settings)
     {

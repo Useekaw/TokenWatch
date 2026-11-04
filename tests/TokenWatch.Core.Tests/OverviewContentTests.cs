@@ -66,12 +66,6 @@ public class OverviewContentTests
     }
 
     [Fact]
-    public void Marks_tell_the_tools_apart() =>
-        Assert.Equal(
-            ["Cl", "Cx", "Cp"],
-            new[] { ToolId.Claude, ToolId.Codex, ToolId.Copilot }.Select(OverviewContent.MarkOf));
-
-    [Fact]
     public void Other_meters_form_the_detail_line()
     {
         var snapshot = Snapshot(

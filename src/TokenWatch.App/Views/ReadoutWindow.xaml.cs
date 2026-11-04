@@ -3,7 +3,6 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Shapes;
 using TokenWatch.App.Platform;
 using TokenWatch.Core.Display;
 using TokenWatch.Core.Models;
@@ -14,15 +13,15 @@ public sealed record ReadoutLook(
     bool Docked,
     bool TaskbarIsLight,
     bool Monochrome,
-    bool Compact,
-    bool UltraCompact,
     ReadoutTextSize Size);
 
 // One window per placement: docked it becomes a child of the taskbar, floating it is a small topmost tool window.
 // Colours follow the taskbar theme like the tray icons.
 public partial class ReadoutWindow : Window
 {
-    private const double DotSize = 7;
+    // The logo sits a little larger than the text, its marks have margins of their own.
+    private const double LogoGrow = 2;
+    private const double WindowGap = 7;
 
     private static readonly Brush Idle = Frozen(0xFF, 0x8E, 0x8E, 0x93);
     private static readonly Brush Caution = Frozen(0xFF, 0xFF, 0x95, 0x00);
@@ -98,7 +97,6 @@ public partial class ReadoutWindow : Window
         var text = look.TaskbarIsLight ? OnLightBar : OnDarkBar;
         var secondary = look.TaskbarIsLight ? SecondOnLightBar : SecondOnDarkBar;
         var hover = look.TaskbarIsLight ? HoverOnLightBar : HoverOnDarkBar;
-        var tight = look.Compact || look.UltraCompact;
 
         Frame.Background = _docked ? HitArea : look.TaskbarIsLight ? FloatingLight : FloatingDark;
         Frame.BorderBrush = _docked ? null : look.TaskbarIsLight ? StrokeOnLight : StrokeOnDark;
@@ -109,7 +107,7 @@ public partial class ReadoutWindow : Window
         Segments.Children.Clear();
         foreach (var segment in model.Segments)
         {
-            Segments.Children.Add(Segment(segment, look, size, text, secondary, hover, tight));
+            Segments.Children.Add(Segment(segment, look, size, text, secondary, hover));
         }
 
         if (model.Overflow > 0)
@@ -154,48 +152,43 @@ public partial class ReadoutWindow : Window
         double size,
         Brush text,
         Brush secondary,
-        Brush hover,
-        bool tight)
+        Brush hover)
     {
-        var tone = ToneBrush(ReadoutDisplay.ToneOf(segment.Danger, look.Monochrome), text);
         var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var logo = Logo.Of(segment.Tool, size + LogoGrow, secondary);
+        logo.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(logo);
 
-        if (look.UltraCompact)
+        var gap = 5.0;
+        foreach (var value in segment.Values)
         {
-            // Monochrome keeps the dot in the danger colour, it is the only hint left.
-            row.Children.Add(new Ellipse
+            var tone = ToneBrush(ReadoutDisplay.ToneOf(value.Danger, look.Monochrome), text);
+            row.Children.Add(Text(value.Value, size, tone, FontWeights.SemiBold, new Thickness(gap, 0, 0, 0)));
+            gap = WindowGap;
+
+            if (value.Pace is { } pace)
             {
-                Width = DotSize,
-                Height = DotSize,
-                Fill = ToneBrush(ReadoutDisplay.ToneOf(segment.Danger, false), text),
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 1, 5, 0),
-            });
-        }
-        else
-        {
-            row.Children.Add(Text(segment.Label, size - 1.5, secondary, FontWeights.SemiBold, new Thickness(0, 0, tight ? 4 : 5, 0)));
-        }
+                var paceBrush = look.Monochrome
+                    ? secondary
+                    : value.Direction switch
+                    {
+                        PaceDirection.Over => Caution,
+                        PaceDirection.Under => Under,
+                        _ => secondary,
+                    };
+                row.Children.Add(Text(pace, size - 1.5, paceBrush, FontWeights.Normal, new Thickness(4, 0, 0, 0)));
+            }
 
-        row.Children.Add(Text(segment.Value, size, tone, FontWeights.SemiBold, new Thickness(0)));
-
-        if (segment.Second is { } second)
-        {
-            var paceBrush = look.Monochrome
-                ? secondary
-                : segment.Pace switch
-                {
-                    PaceDirection.Over when second.StartsWith('▲') => Caution,
-                    PaceDirection.Under when second.StartsWith('▼') => Under,
-                    _ => secondary,
-                };
-            row.Children.Add(Text(second, size - 1.5, paceBrush, FontWeights.Normal, new Thickness(4, 0, 0, 0)));
+            if (value.TimeLeft is { } left)
+            {
+                row.Children.Add(Text(left, size - 1.5, secondary, FontWeights.Normal, new Thickness(4, 0, 0, 0)));
+            }
         }
 
         var border = new Border
         {
             Child = row,
-            Padding = new Thickness(tight ? 5 : 7, 3, tight ? 5 : 7, 3),
+            Padding = new Thickness(7, 3, 7, 3),
             CornerRadius = new CornerRadius(5),
             Background = HitArea,
             VerticalAlignment = VerticalAlignment.Stretch,

@@ -13,6 +13,7 @@ public partial class OverviewCard : UserControl
 {
     private const double LabelWidth = 70;
     private const double ValueWidth = 84;
+    private const double MarkSize = 14;
 
     public OverviewCard()
     {
@@ -24,7 +25,7 @@ public partial class OverviewCard : UserControl
 
     public void Show(ProviderCard card)
     {
-        Mark.Text = card.Mark;
+        Mark.Content = Logo.Of(card.Tool, MarkSize);
         ToolName.Text = card.Name;
         Plan.Text = card.Plan;
         AutomationProperties.SetName(this, card.Name);

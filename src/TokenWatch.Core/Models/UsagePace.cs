@@ -20,22 +20,25 @@ public static class PaceCalculator
     private const double BandFactor = 0.2;
     private static readonly TimeSpan MinElapsedForEta = TimeSpan.FromSeconds(60);
 
-    public static UsagePace? Calculate(double used, DateTimeOffset? resetAt, TimeSpan? window, DateTimeOffset now)
+    public static UsagePace? Calculate(
+        double used,
+        DateTimeOffset? resetAt,
+        TimeSpan? window,
+        DateTimeOffset now,
+        WorkWeek? week = null)
     {
-        if (resetAt is not { } reset || window is not { } length || length <= TimeSpan.Zero)
+        if (Measure(resetAt, window, now, week) is not (var elapsed, var length))
         {
             return null;
         }
 
-        var remaining = reset - now;
-        if (remaining <= TimeSpan.Zero || remaining > length)
-        {
-            return null;
-        }
-
-        var elapsed = length - remaining;
         var elapsedPercent = elapsed / length * 100;
         var eta = BurnEta(used, elapsed);
+        if (eta is { } work && week is not null && week.AppliesTo(window!.Value))
+        {
+            // The work time left becomes calendar time, the danger rules compare it with the reset.
+            eta = week.After(now, work) is { } at ? at - now : null;
+        }
 
         if (used < MinUsedForForecast || elapsedPercent < MinElapsedForForecast)
         {
@@ -55,6 +58,37 @@ public static class PaceCalculator
             headroom,
             OnTrack: used <= elapsedPercent,
             eta);
+    }
+
+    public static double? ElapsedPercent(DateTimeOffset? resetAt, TimeSpan? window, DateTimeOffset now, WorkWeek? week = null) =>
+        Measure(resetAt, window, now, week) is (var elapsed, var length) ? elapsed / length * 100 : null;
+
+    // Elapsed and total time of the window. With work days only those count, from a week on.
+    private static (TimeSpan Elapsed, TimeSpan Length)? Measure(
+        DateTimeOffset? resetAt,
+        TimeSpan? window,
+        DateTimeOffset now,
+        WorkWeek? week)
+    {
+        if (resetAt is not { } reset || window is not { } length || length <= TimeSpan.Zero)
+        {
+            return null;
+        }
+
+        var remaining = reset - now;
+        if (remaining <= TimeSpan.Zero || remaining > length)
+        {
+            return null;
+        }
+
+        if (week is null || !week.AppliesTo(length))
+        {
+            return (length - remaining, length);
+        }
+
+        var start = reset - length;
+        var work = week.WorkTime(start, reset);
+        return work > TimeSpan.Zero ? (week.WorkTime(start, now), work) : null;
     }
 
     private static TimeSpan? BurnEta(double used, TimeSpan elapsed)
