@@ -44,6 +44,8 @@ public partial class App : Application
     private HttpClient? _http;
     private UsageCoordinator? _coordinator;
     private ClaudeLogScanner? _scanner;
+    private ProviderContext? _context;
+    private CopilotCredentials? _copilot;
     private Task? _run;
     private ThemeManager? _theme;
     private TrayHost? _tray;
@@ -95,7 +97,11 @@ public partial class App : Application
             Timeout = TimeSpan.FromSeconds(20),
         };
 
-        var context = new ProviderContext(_http, paths, _clock) { Log = _logs.CreateLogger("TokenWatch.Providers") };
+        var context = _context = new ProviderContext(_http, paths, _clock)
+        {
+            Log = _logs.CreateLogger("TokenWatch.Providers"),
+            Credentials = new WindowsCredentialStore(),
+        };
         if (fake is not null)
         {
             // Before the history loads, so the charts start from the seeded files.
@@ -105,7 +111,10 @@ public partial class App : Application
 
         _scanner = new ClaudeLogScanner(fake is null ? context : FakeData.ScannerContext(context));
         var providers = Providers(fake);
+        _copilot = providers.OfType<CopilotProvider>().FirstOrDefault()?.Credentials
+            ?? new CopilotCredentials(new GhCli(), Environment.GetEnvironmentVariable);
         _coordinator = new UsageCoordinator(providers, context, new SnapshotCache(paths), _options.Language);
+        _coordinator.SetDisabled(settings.Current.DisabledTools());
         foreach (var provider in providers)
         {
             _history[provider.Id] = new UsageHistory(provider.Id, paths, _options.TimeZone);
@@ -172,6 +181,7 @@ public partial class App : Application
         };
         UpdateHotkey(settings.Current);
         settings.Changed += UpdateHotkey;
+        settings.Changed += current => coordinator.SetDisabled(current.DisabledTools());
         settings.Changed += _ => Redraw();
         _pauses = new PauseWatcher(coordinator, _log);
 
@@ -223,7 +233,12 @@ public partial class App : Application
     {
         if (fake is null)
         {
-            return [new ClaudeProvider(_options.Language), new CodexProvider(language: _options.Language)];
+            return
+            [
+                new ClaudeProvider(_options.Language),
+                new CodexProvider(language: _options.Language),
+                new CopilotProvider(_options.Language),
+            ];
         }
 
         var scenario = fake switch
@@ -237,6 +252,7 @@ public partial class App : Application
         [
             new FakeUsageProvider(ToolId.Claude, scenario, _options.Language),
             new FakeUsageProvider(ToolId.Codex, scenario, _options.Language),
+            new FakeUsageProvider(ToolId.Copilot, scenario, _options.Language),
         ];
     }
 
@@ -300,7 +316,7 @@ public partial class App : Application
     // Only one window: a second open brings the first one back.
     private void OpenSettings()
     {
-        if (_settings is not { } settings)
+        if (_settings is not { } settings || _context is not { } context || _copilot is not { } copilot)
         {
             return;
         }
@@ -312,6 +328,14 @@ public partial class App : Application
                 _options.Language,
                 SendTestNotice,
                 () => _theme?.AppsAreLight ?? false,
+                new SignIns(
+                    tool => SignInSources.Detect(tool, context, copilot),
+                    context.Credentials,
+                    () =>
+                    {
+                        copilot.Forget();
+                        _coordinator?.Wake();
+                    }),
                 _log);
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         }

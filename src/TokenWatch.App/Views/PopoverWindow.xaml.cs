@@ -242,7 +242,7 @@ public partial class PopoverWindow : Window
         Status.Visibility = Visibility.Visible;
         Status.Text = UsageDisplay.DescribeStatus(state, _options, now).Text;
         RenderContent(PopoverContent.Describe(state, _options, now));
-        RenderCharts(tool, now);
+        RenderCharts(tool, state, now);
         RenderMute(tool, state);
     }
 
@@ -257,12 +257,26 @@ public partial class PopoverWindow : Window
             _overviewTab.IsChecked = true;
         }
 
+        // A disabled tool loses its tab, an open one falls back to the overview.
+        foreach (var gone in _tabs.Keys.Where(tool => !_states.ContainsKey(tool)).ToList())
+        {
+            Tabs.Children.Remove(_tabs[gone]);
+            _tabs.Remove(gone);
+            if (_selected == gone)
+            {
+                _overviewTab.IsChecked = true;
+            }
+        }
+
         foreach (var tool in _states.Keys.Order().Where(tool => !_tabs.ContainsKey(tool)))
         {
             var tab = new RadioButton { Content = tool.ToString(), Style = (Style)FindResource("TabButton"), GroupName = "tools" };
             tab.Checked += (_, _) => Select(tool);
             _tabs[tool] = tab;
-            Tabs.Children.Add(tab);
+
+            // Tools keep their order when one comes back.
+            var before = _tabs.Keys.Count(other => other < tool);
+            Tabs.Children.Insert(1 + before, tab);
         }
     }
 
@@ -359,11 +373,13 @@ public partial class PopoverWindow : Window
         }
     }
 
-    private void RenderCharts(ToolId tool, DateTimeOffset now)
+    private void RenderCharts(ToolId tool, ProviderState state, DateTimeOffset now)
     {
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, _options.TimeZone).DateTime);
 
-        if (_charts.History.TryGetValue(tool, out var history))
+        // Pace and daily peaks need a rolling window, Copilot only has a monthly quota.
+        if (UsageDisplay.SelectTrayMeter(state.Snapshot)?.WindowLength is not null
+            && _charts.History.TryGetValue(tool, out var history))
         {
             _rate.Show(UsageRateChart.Describe(history.RatePoints, now), _chartText, _format);
             Body.Children.Add(_rate);
