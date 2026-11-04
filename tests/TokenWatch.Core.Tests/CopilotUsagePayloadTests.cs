@@ -25,7 +25,7 @@ public sealed class CopilotUsagePayloadTests
         Assert.False(usage.SubscriptionEnded);
         var meter = Assert.Single(usage.Meters);
         Assert.Equal(CopilotUsagePayload.PremiumMeter, meter.Id);
-        Assert.Equal("Premium-Kontingent", meter.Label);
+        Assert.Equal("Premium", meter.Label);
         Assert.Equal(MeterKind.Percent, meter.Kind);
         Assert.Equal(6058, meter.Used);
         Assert.Equal(55000, meter.Limit);
@@ -39,7 +39,7 @@ public sealed class CopilotUsagePayloadTests
     [Fact]
     public void English_label_and_separators() =>
         Assert.Equal(
-            ("Premium quota", "6,058 / 55,000"),
+            ("Premium", "6,058 / 55,000"),
             (Parse(Fixture("copilot-user-business.json"), Language.English).Meters[0].Label,
                 Parse(Fixture("copilot-user-business.json"), Language.English).Meters[0].Text));
 

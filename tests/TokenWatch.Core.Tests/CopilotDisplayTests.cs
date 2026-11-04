@@ -14,7 +14,7 @@ public sealed class CopilotDisplayTests
         new(ToolId.Copilot, new ProviderUsageSnapshot("business", [meter], Now, CopilotUsagePayload.PremiumMeter), RefreshOutcomeKind.Changed, null, Now, null, true);
 
     private static ProviderMeter Quota(double used) =>
-        new(CopilotUsagePayload.PremiumMeter, "Premium-Kontingent", MeterKind.Percent)
+        new(CopilotUsagePayload.PremiumMeter, "Premium", MeterKind.Percent)
         {
             Used = used,
             Limit = 55000,
