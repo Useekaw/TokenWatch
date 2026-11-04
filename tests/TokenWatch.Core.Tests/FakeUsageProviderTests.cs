@@ -127,4 +127,36 @@ public sealed class FakeUsageProviderTests : IDisposable
         Assert.True(values.Max() < 100);
         Assert.Equal(values.Order(), values);
     }
+
+    [Fact]
+    public async Task Switch_scenario_suggests_codex_over_claude()
+    {
+        var claude = await Refresh(new FakeUsageProvider(ToolId.Claude, FakeScenario.Switch));
+        var codex = await Refresh(new FakeUsageProvider(ToolId.Codex, FakeScenario.Switch));
+        var now = _clock.GetUtcNow();
+        var states = new Dictionary<ToolId, ProviderState>
+        {
+            [ToolId.Claude] = new(ToolId.Claude, claude.Snapshot, claude.Kind, null, now, null, true),
+            [ToolId.Codex] = new(ToolId.Codex, codex.Snapshot, codex.Kind, null, now, null, true),
+        };
+
+        var hint = BestTool.Recommend(states, now);
+
+        Assert.Equal(new ToolRecommendation(RecommendationKind.Switch, ToolId.Claude, ToolId.Codex, FromBlocked: false), hint);
+    }
+
+    [Fact]
+    public async Task Normal_scenario_gives_no_hint()
+    {
+        var claude = await Refresh(new FakeUsageProvider(ToolId.Claude));
+        var codex = await Refresh(new FakeUsageProvider(ToolId.Codex));
+        var now = _clock.GetUtcNow();
+        var states = new Dictionary<ToolId, ProviderState>
+        {
+            [ToolId.Claude] = new(ToolId.Claude, claude.Snapshot, claude.Kind, null, now, null, true),
+            [ToolId.Codex] = new(ToolId.Codex, codex.Snapshot, codex.Kind, null, now, null, true),
+        };
+
+        Assert.Null(BestTool.Recommend(states, now));
+    }
 }

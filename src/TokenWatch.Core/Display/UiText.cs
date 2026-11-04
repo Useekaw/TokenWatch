@@ -27,6 +27,8 @@ internal sealed record UiText(
     string CodexNotFound,
     string CodexBusy,
     string CodexReadFailed,
+    string BothTight,
+    string AllTight,
     Func<int, string> WindowHours,
     Func<int, string> WindowDays,
     Func<int, string> SavedResetCount,
@@ -37,7 +39,9 @@ internal sealed record UiText(
     Func<string, string> LimitIn,
     Func<string, string> RateLimitedUntil,
     Func<string, string> Stale,
-    Func<string, string> Updated)
+    Func<string, string> Updated,
+    Func<string, string, string> SwitchFromTight,
+    Func<string, string, string> SwitchFromBlocked)
 {
     private static readonly UiText German = new(
         UnderOneMinute: "unter 1 Min.",
@@ -60,6 +64,8 @@ internal sealed record UiText(
         CodexNotFound: "Codex-CLI nicht gefunden",
         CodexBusy: "Codex wird bereits abgefragt",
         CodexReadFailed: "Codex lieferte keine Werte",
+        BothTight: "Beide Tools werden knapp",
+        AllTight: "Alle Tools werden knapp",
         WindowHours: hours => $"{hours} Stunden",
         WindowDays: days => $"{days} Tage",
         SavedResetCount: count => $"{count} verfügbar",
@@ -70,7 +76,9 @@ internal sealed record UiText(
         LimitIn: duration => $"Limit in {duration}",
         RateLimitedUntil: clock => $"Rate-Limit bis {clock}",
         Stale: duration => $"Keine neuen Daten seit {duration}",
-        Updated: age => $"Stand {age}");
+        Updated: age => $"Stand {age}",
+        SwitchFromTight: (from, to) => $"{from} wird knapp, besser {to} nutzen",
+        SwitchFromBlocked: (from, to) => $"{from} ist am Limit, besser {to} nutzen");
 
     private static readonly UiText English = new(
         UnderOneMinute: "under 1m",
@@ -93,6 +101,8 @@ internal sealed record UiText(
         CodexNotFound: "Codex CLI not found",
         CodexBusy: "Codex is already being read",
         CodexReadFailed: "Codex returned no values",
+        BothTight: "Both tools are running low",
+        AllTight: "All tools are running low",
         WindowHours: hours => $"{hours} hours",
         WindowDays: days => $"{days} days",
         SavedResetCount: count => $"{count} available",
@@ -103,7 +113,9 @@ internal sealed record UiText(
         LimitIn: duration => $"limit in {duration}",
         RateLimitedUntil: clock => $"Rate limited until {clock}",
         Stale: duration => $"No new data for {duration}",
-        Updated: age => $"Refreshed {age}");
+        Updated: age => $"Refreshed {age}",
+        SwitchFromTight: (from, to) => $"{from} is running low, use {to} instead",
+        SwitchFromBlocked: (from, to) => $"{from} is at its limit, use {to} instead");
 
     public static UiText For(Language language) => language == Language.English ? English : German;
 }

@@ -10,6 +10,9 @@ public enum FakeScenario
 
     // The Claude 5 h meter climbs past 70 and 90, so threshold notices can be checked by hand.
     Rising,
+
+    // Claude reaches its 5 h limit in about 20 min while Codex has room, so the overview suggests a switch.
+    Switch,
 }
 
 // Fixed sample values for UI tests: no sign-in, no network, no files.
@@ -71,6 +74,11 @@ public sealed class FakeUsageProvider(
 
     private double FiveHourUsed(DateTimeOffset now)
     {
+        if (scenario == FakeScenario.Switch)
+        {
+            return 90;
+        }
+
         if (scenario != FakeScenario.Rising)
         {
             return 62;
@@ -83,7 +91,7 @@ public sealed class FakeUsageProvider(
     private ProviderUsageSnapshot Claude(DateTimeOffset now) => new(
         "Max",
         [
-            Percent(FiveHourId, _text.FiveHours, FiveHourUsed(now), 40, FiveHours, now),
+            Percent(FiveHourId, _text.FiveHours, FiveHourUsed(now), scenario == FakeScenario.Switch ? 60 : 40, FiveHours, now),
             Percent(WeekId, _text.Week, 31, 50, Week, now),
             Percent("seven_day_sonnet", "Sonnet", 78, 80, Week, now),
             Percent("seven_day_opus", "Opus", 100, 90, Week, now),
