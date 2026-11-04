@@ -118,7 +118,8 @@ public sealed class WorkWeek
     private DateOnly LocalDate(DateTimeOffset at) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, _timeZone).DateTime);
 
-    // Where the clock skips midnight, the day starts with the first valid minute.
+    // Where the clock skips midnight, the day starts with the first valid minute. Where it repeats midnight,
+    // GetUtcOffset takes the standard offset, the day may start an hour off; no European zone switches at midnight.
     private DateTimeOffset StartOf(DateOnly date)
     {
         var local = date.ToDateTime(TimeOnly.MinValue);

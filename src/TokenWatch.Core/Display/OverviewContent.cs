@@ -73,7 +73,6 @@ public static class OverviewContent
             null);
     }
 
-
     private static string? Recommendation(
         IReadOnlyDictionary<ToolId, ProviderState> states,
         DisplayOptions options,

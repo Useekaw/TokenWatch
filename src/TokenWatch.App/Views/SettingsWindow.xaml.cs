@@ -23,6 +23,7 @@ public sealed record SignIns(Func<ToolId, SignInSource> Detect, ICredentialStore
 public partial class SettingsWindow : Window
 {
     private const double ContentMaxWidth = 600;
+    private const double LockedOpacity = 0.6;
     private const uint DwmUseImmersiveDarkMode = 20;
 
     private readonly SettingsStore _store;
@@ -189,8 +190,15 @@ public partial class SettingsWindow : Window
                 Content = _text.ShortDays[index],
                 Style = (Style)FindResource("TabButton"),
                 IsChecked = on,
-                IsEnabled = !(on && last),
             };
+
+            // Disabled would also drop the tooltip, so the locked day stays enabled and ignores the click.
+            if (on && last)
+            {
+                toggle.ToolTip = _text.LastWorkDayHint;
+                toggle.Opacity = LockedOpacity;
+            }
+
             AutomationProperties.SetName(toggle, _text.ShortDays[index]);
             toggle.Click += (_, _) =>
             {
