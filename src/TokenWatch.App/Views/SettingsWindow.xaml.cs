@@ -121,6 +121,7 @@ public partial class SettingsWindow : Window
                     settings.WeekStart,
                     [(DayOfWeek.Monday, _text.Monday), (DayOfWeek.Sunday, _text.Sunday)],
                     value => Change(current => current with { WeekStart = value }))),
+                Column(_text.WorkDays, Days(settings.WorkDays), hint: _text.WorkDaysHint),
                 Row(_text.Pin, _text.PinHint, Switch(
                     settings.PopoverPinned,
                     on => Change(current => current with { PopoverPinned = on })))));
@@ -165,8 +166,7 @@ public partial class SettingsWindow : Window
                 Row(_text.TextSize, null, Choice(
                     settings.ReadoutTextSize,
                     [(ReadoutTextSize.Small, _text.Small), (ReadoutTextSize.Normal, _text.Normal), (ReadoutTextSize.Large, _text.Large)],
-                    value => Change(current => current with { ReadoutTextSize = value })), on)),
-            Group(Column(_text.WorkDays, Days(settings.WorkDays), hint: _text.WorkDaysHint)));
+                    value => Change(current => current with { ReadoutTextSize = value })), on)));
     }
 
     // Monday first, as the flags. The last day left stays locked, without one no time would pass.
