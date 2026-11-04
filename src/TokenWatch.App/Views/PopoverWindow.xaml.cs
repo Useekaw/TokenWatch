@@ -257,12 +257,26 @@ public partial class PopoverWindow : Window
             _overviewTab.IsChecked = true;
         }
 
+        // A disabled tool loses its tab, an open one falls back to the overview.
+        foreach (var gone in _tabs.Keys.Where(tool => !_states.ContainsKey(tool)).ToList())
+        {
+            Tabs.Children.Remove(_tabs[gone]);
+            _tabs.Remove(gone);
+            if (_selected == gone)
+            {
+                _overviewTab.IsChecked = true;
+            }
+        }
+
         foreach (var tool in _states.Keys.Order().Where(tool => !_tabs.ContainsKey(tool)))
         {
             var tab = new RadioButton { Content = tool.ToString(), Style = (Style)FindResource("TabButton"), GroupName = "tools" };
             tab.Checked += (_, _) => Select(tool);
             _tabs[tool] = tab;
-            Tabs.Children.Add(tab);
+
+            // Tools keep their order when one comes back.
+            var before = _tabs.Keys.Count(other => other < tool);
+            Tabs.Children.Insert(1 + before, tab);
         }
     }
 

@@ -23,7 +23,8 @@ public partial class LimitCard : UserControl
         Value.Text = meter.Value;
 
         ShowDelta(meter.Delta);
-        ShowLine(ResetLine, meter.ResetLine);
+        // Counts like "6.058 / 55.000" share the line with the reset, the value already holds the percent.
+        ShowLine(ResetLine, string.Join(" · ", new[] { meter.SecondaryText, meter.ResetLine }.OfType<string>()) is { Length: > 0 } line ? line : null);
         ShowLine(ForecastLine, meter.ForecastLine);
 
         _fill = PopoverContent.BarFill(meter.UsedPercent);

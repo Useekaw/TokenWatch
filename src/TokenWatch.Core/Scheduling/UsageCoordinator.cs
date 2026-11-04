@@ -27,6 +27,7 @@ public sealed class UsageCoordinator
     private TaskCompletionSource _wake = NewWake();
     private IReadOnlyDictionary<ToolId, CachedProvider> _saved;
     private volatile ImmutableDictionary<ToolId, ProviderState> _states;
+    private volatile ImmutableHashSet<ToolId> _disabled = [];
 
     public UsageCoordinator(
         IEnumerable<IUsageProvider> providers,
@@ -49,7 +50,26 @@ public sealed class UsageCoordinator
 
     public event Action<IReadOnlyDictionary<ToolId, ProviderState>>? Updated;
 
-    public IReadOnlyDictionary<ToolId, ProviderState> States => _states;
+    // Disabled tools are neither polled nor shown, their saved values stay for a later enable.
+    public IReadOnlyDictionary<ToolId, ProviderState> States => _states.RemoveRange(_disabled);
+
+    public void SetDisabled(IEnumerable<ToolId> tools)
+    {
+        var disabled = tools.ToImmutableHashSet();
+        if (disabled.SetEquals(_disabled))
+        {
+            return;
+        }
+
+        _disabled = disabled;
+        foreach (var state in _states.Values)
+        {
+            _scheduler.SetConfigured(state.Id, IsActive(state.Id, state.IsConfigured));
+        }
+
+        _log.LogInformation("Disabled tools: {Tools}", string.Join(", ", disabled.Order()));
+        Wake();
+    }
 
     public void Wake()
     {
@@ -107,7 +127,7 @@ public sealed class UsageCoordinator
         var entry = _saved.GetValueOrDefault(provider.Id);
         var configured = IsConfigured(provider);
 
-        _scheduler.SetConfigured(provider.Id, configured);
+        _scheduler.SetConfigured(provider.Id, IsActive(provider.Id, configured));
         _scheduler.Restore(provider.Id, entry?.Snapshot?.RefreshedAt, entry?.RetryAt, entry?.RateLimitHits ?? 0, now);
 
         return new ProviderState(
@@ -119,6 +139,8 @@ public sealed class UsageCoordinator
             entry?.RetryAt,
             configured);
     }
+
+    private bool IsActive(ToolId tool, bool configured) => configured && !_disabled.Contains(tool);
 
     private TaskCompletionSource RearmWake()
     {
@@ -155,7 +177,7 @@ public sealed class UsageCoordinator
 
             if (configured != state.IsConfigured)
             {
-                _scheduler.SetConfigured(provider.Id, configured);
+                _scheduler.SetConfigured(provider.Id, IsActive(provider.Id, configured));
                 _states = _states.SetItem(provider.Id, state with { IsConfigured = configured });
                 Publish();
             }
@@ -299,7 +321,7 @@ public sealed class UsageCoordinator
         {
             try
             {
-                handler(_states);
+                handler(States);
             }
             catch (Exception exception)
             {

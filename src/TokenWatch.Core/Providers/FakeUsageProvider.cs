@@ -1,5 +1,6 @@
 using TokenWatch.Core.Display;
 using TokenWatch.Core.Models;
+using TokenWatch.Core.Parsing;
 
 namespace TokenWatch.Core.Providers;
 
@@ -55,7 +56,12 @@ public sealed class FakeUsageProvider(
             return Task.FromResult(RefreshOutcome.Unchanged());
         }
 
-        return Task.FromResult(RefreshOutcome.Changed(tool == ToolId.Claude ? Claude(now) : Codex(now)));
+        return Task.FromResult(RefreshOutcome.Changed(tool switch
+        {
+            ToolId.Claude => Claude(now),
+            ToolId.Codex => Codex(now),
+            _ => Copilot(now),
+        }));
     }
 
     private static ProviderMeter Percent(
@@ -113,4 +119,27 @@ public sealed class FakeUsageProvider(
         ],
         now,
         FiveHourId);
+
+    // Values of the real business response from 2026-11-04, reset on the first of next month.
+    private ProviderUsageSnapshot Copilot(DateTimeOffset now)
+    {
+        var month = new DateTimeOffset(now.Year, now.Month, 1, 0, 0, 0, TimeSpan.Zero).AddMonths(1);
+        var formatter = new UsageFormatter(language);
+
+        return new ProviderUsageSnapshot(
+            "business",
+            [
+                new ProviderMeter(CopilotUsagePayload.PremiumMeter, _text.PremiumQuota, MeterKind.Percent)
+                {
+                    Used = 6058,
+                    Limit = 55000,
+                    ResetAt = month,
+                    WindowLength = month - month.AddMonths(-1),
+                    Text = $"{formatter.Count(6058)} / {formatter.Count(55000)}",
+                    ContinuesPastLimit = true,
+                },
+            ],
+            now,
+            CopilotUsagePayload.PremiumMeter);
+    }
 }

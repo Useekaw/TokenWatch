@@ -1,4 +1,5 @@
 using TokenWatch.Core.Display;
+using TokenWatch.Core.Models;
 using TokenWatch.Core.Notifications;
 using TokenWatch.Core.Storage;
 
@@ -280,5 +281,48 @@ public sealed class AppSettingsTests : IDisposable
         LoadFrom("""{ "HotkeyEnabled": true }""");
 
         Assert.True(new SettingsStore(_paths).Current.HotkeyEnabled);
+    }
+
+    [Fact]
+    public void Settings_without_provider_switches_keep_all_tools_on()
+    {
+        var settings = LoadFrom("""{ "PopoverPinned": true, "ReadoutMode": "Week" }""");
+
+        Assert.Empty(settings.DisabledTools());
+        Assert.All(Enum.GetValues<ToolId>(), tool => Assert.True(settings.IsEnabled(tool)));
+    }
+
+    [Fact]
+    public void Broken_provider_switch_falls_back_to_on()
+    {
+        var settings = LoadFrom("""{ "CopilotEnabled": "maybe", "CodexEnabled": false }""");
+
+        Assert.True(settings.CopilotEnabled);
+        Assert.Equal([ToolId.Codex], settings.DisabledTools());
+    }
+
+    [Fact]
+    public void Provider_switches_survive_a_round_trip()
+    {
+        var store = new SettingsStore(_paths);
+        var settings = new AppSettings().WithEnabled(ToolId.Claude, false).WithEnabled(ToolId.Copilot, false);
+
+        store.Save(settings);
+
+        Assert.Equal(settings, store.Load());
+        Assert.Equal([ToolId.Claude, ToolId.Copilot], store.Load().DisabledTools().Order());
+    }
+
+    [Fact]
+    public void Enabling_again_clears_the_switch() =>
+        Assert.Empty(new AppSettings().WithEnabled(ToolId.Codex, false).WithEnabled(ToolId.Codex, true).DisabledTools());
+
+    [Fact]
+    public void All_tools_off_counts_as_all_on()
+    {
+        var settings = Enum.GetValues<ToolId>().Aggregate(new AppSettings(), (current, tool) => current.WithEnabled(tool, false));
+
+        Assert.Empty(settings.DisabledTools());
+        Assert.True(settings.IsEnabled(ToolId.Claude));
     }
 }

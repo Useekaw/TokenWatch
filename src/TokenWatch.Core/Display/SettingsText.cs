@@ -1,3 +1,5 @@
+using TokenWatch.Core.Providers;
+
 namespace TokenWatch.Core.Display;
 
 public sealed record SettingsText(
@@ -46,7 +48,19 @@ public sealed record SettingsText(
     string TextSize,
     string Small,
     string Normal,
-    string Large)
+    string Large,
+    string Enabled,
+    string EnabledHint,
+    string LastEnabledHint,
+    string SignIn,
+    string OwnToken,
+    string OwnTokenHint,
+    string SaveToken,
+    string RemoveToken,
+    string TokenStored,
+    string TokenNotStored,
+    string TokenNotSaved,
+    Func<SignInSource, string> Source)
 {
     private static readonly SettingsText German = new(
         Title: "Einstellungen",
@@ -94,7 +108,29 @@ public sealed record SettingsText(
         TextSize: "Textgröße",
         Small: "Klein",
         Normal: "Normal",
-        Large: "Groß");
+        Large: "Groß",
+        Enabled: "Aktiv",
+        EnabledHint: "Aus: wird nicht abgefragt und nirgends angezeigt.",
+        LastEnabledHint: "Mindestens ein Tool bleibt aktiv.",
+        SignIn: "Anmeldung",
+        OwnToken: "Eigener GitHub-Token",
+        OwnTokenHint: "Hat Vorrang vor der GitHub CLI und liegt in der Windows-Anmeldeinformationsverwaltung. Ob GitHub einen selbst angelegten Token annimmt, ist nicht gesichert, eine Ablehnung zeigt die Statuszeile.",
+        SaveToken: "Speichern",
+        RemoveToken: "Entfernen",
+        TokenStored: "Ein Token ist gespeichert.",
+        TokenNotStored: "Kein Token gespeichert.",
+        TokenNotSaved: "Token konnte nicht gespeichert werden.",
+        Source: source => source switch
+        {
+            SignInSource.ClaudeFile => "Claude Code (~/.claude/.credentials.json)",
+            SignInSource.CodexFile => "Codex (auth.json)",
+            SignInSource.CodexSecureStore => "Codex (sichere Ablage, über codex app-server)",
+            SignInSource.CopilotStored => "Eigener Token",
+            SignInSource.CopilotGitHubCli => "GitHub CLI (gh auth token)",
+            SignInSource.CopilotGhTokenVariable => "Umgebungsvariable GH_TOKEN",
+            SignInSource.CopilotGitHubTokenVariable => "Umgebungsvariable GITHUB_TOKEN",
+            _ => "Keine Anmeldung gefunden",
+        });
 
     private static readonly SettingsText English = new(
         Title: "Settings",
@@ -142,7 +178,29 @@ public sealed record SettingsText(
         TextSize: "Text size",
         Small: "Small",
         Normal: "Normal",
-        Large: "Large");
+        Large: "Large",
+        Enabled: "Active",
+        EnabledHint: "Off: not refreshed and not shown anywhere.",
+        LastEnabledHint: "At least one tool stays active.",
+        SignIn: "Sign-in",
+        OwnToken: "Own GitHub token",
+        OwnTokenHint: "Takes precedence over the GitHub CLI and is kept in Windows Credential Manager. Whether GitHub accepts a token you created yourself is not certain, the status line shows a rejection.",
+        SaveToken: "Save",
+        RemoveToken: "Remove",
+        TokenStored: "A token is stored.",
+        TokenNotStored: "No token stored.",
+        TokenNotSaved: "Token could not be saved.",
+        Source: source => source switch
+        {
+            SignInSource.ClaudeFile => "Claude Code (~/.claude/.credentials.json)",
+            SignInSource.CodexFile => "Codex (auth.json)",
+            SignInSource.CodexSecureStore => "Codex (secure store, through codex app-server)",
+            SignInSource.CopilotStored => "Own token",
+            SignInSource.CopilotGitHubCli => "GitHub CLI (gh auth token)",
+            SignInSource.CopilotGhTokenVariable => "Environment variable GH_TOKEN",
+            SignInSource.CopilotGitHubTokenVariable => "Environment variable GITHUB_TOKEN",
+            _ => "No sign-in found",
+        });
 
     public static SettingsText For(Language language) => language == TokenWatch.Core.Display.Language.English ? English : German;
 }

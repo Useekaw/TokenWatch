@@ -8,10 +8,15 @@ using Microsoft.Extensions.Logging;
 using TokenWatch.App.Platform;
 using TokenWatch.Core.Display;
 using TokenWatch.Core.Logging;
+using TokenWatch.Core.Models;
 using TokenWatch.Core.Notifications;
+using TokenWatch.Core.Providers;
 using TokenWatch.Core.Storage;
 
 namespace TokenWatch.App.Views;
+
+// What the provider pages need: where each sign-in comes from, the store for an own token, and a nudge after a change.
+public sealed record SignIns(Func<ToolId, SignInSource> Detect, ICredentialStore Store, Action TokenChanged);
 
 // Every change is saved at once, there is no OK or cancel.
 public partial class SettingsWindow : Window
@@ -23,10 +28,17 @@ public partial class SettingsWindow : Window
     private readonly SettingsText _text;
     private readonly Action _sendTest;
     private readonly Func<bool> _appsLight;
+    private readonly SignIns _signIns;
     private readonly ILogger _log;
     private Func<UIElement>? _shown;
 
-    public SettingsWindow(SettingsStore store, Language language, Action sendTest, Func<bool> appsLight, ILogger log)
+    public SettingsWindow(
+        SettingsStore store,
+        Language language,
+        Action sendTest,
+        Func<bool> appsLight,
+        SignIns signIns,
+        ILogger log)
     {
         InitializeComponent();
 
@@ -34,6 +46,7 @@ public partial class SettingsWindow : Window
         _text = SettingsText.For(language);
         _sendTest = sendTest;
         _appsLight = appsLight;
+        _signIns = signIns;
         _log = log;
         Title = $"TokenWatch – {_text.Title}";
 
@@ -41,6 +54,11 @@ public partial class SettingsWindow : Window
         AddPage(_text.General, General);
         AddPage(_text.Display, Display);
         AddPage(_text.Notifications, Notifications);
+        foreach (var tool in Enum.GetValues<ToolId>())
+        {
+            AddPage(tool.ToString(), () => Provider(tool));
+        }
+
         ((RadioButton)Navigation.Children[0]).IsChecked = true;
 
         SourceInitialized += (_, _) => ApplyTheme();
@@ -175,6 +193,117 @@ public partial class SettingsWindow : Window
                     settings.UnderUseNotice,
                     value => Change(current => current with { UnderUseNotice = value })), on)),
             Group(Row(_text.TestNotice, _text.TestNoticeHint, PushButton(_text.SendTest, _sendTest))));
+    }
+
+    private UIElement Provider(ToolId tool)
+    {
+        var settings = _store.Current;
+        var enabled = settings.IsEnabled(tool);
+
+        // The last active tool cannot be switched off, the app would lose its tray icon.
+        var last = enabled && Enum.GetValues<ToolId>().Count(settings.IsEnabled) == 1;
+        var groups = new List<UIElement>
+        {
+            Group(
+                Row(_text.Enabled, last ? _text.LastEnabledHint : _text.EnabledHint, Switch(enabled, value =>
+                {
+                    Change(current => current.WithEnabled(tool, value));
+                    Refresh();
+                }), !last),
+                Row(_text.SignIn, _text.Source(_signIns.Detect(tool)), new Border())),
+        };
+
+        if (tool == ToolId.Copilot)
+        {
+            groups.Add(OwnToken());
+        }
+
+        return Body(tool.ToString(), [.. groups]);
+    }
+
+    private Border OwnToken()
+    {
+        var stored = StoredToken();
+        var entry = new PasswordBox
+        {
+            Width = 220,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            Padding = new Thickness(6, 4, 6, 4),
+            BorderThickness = new Thickness(1),
+        };
+        Themed(entry, Control.BackgroundProperty, "Track");
+        Themed(entry, Control.ForegroundProperty, "PrimaryText");
+        Themed(entry, Control.BorderBrushProperty, "CardStroke");
+        Themed(entry, PasswordBox.CaretBrushProperty, "PrimaryText");
+        AutomationProperties.SetName(entry, _text.OwnToken);
+        var status = Wrapped(stored ? _text.TokenStored : _text.TokenNotStored, "SmallText");
+        status.Margin = new Thickness(0, 0, 0, 11);
+
+        var save = PushButton(_text.SaveToken, () =>
+        {
+            var token = entry.Password.Trim();
+            entry.Clear();
+            if (token.Length == 0)
+            {
+                return;
+            }
+
+            if (ChangeToken(store => store.Write(CredentialKeys.CopilotToken, token)))
+            {
+                Refresh();
+            }
+            else
+            {
+                status.Text = _text.TokenNotSaved;
+            }
+        });
+        save.Margin = new Thickness(8, 0, 0, 0);
+
+        var input = new StackPanel { Orientation = Orientation.Horizontal };
+        input.Children.Add(entry);
+        input.Children.Add(save);
+
+        var rows = new List<UIElement> { Row(_text.OwnToken, _text.OwnTokenHint, input), status };
+        if (stored)
+        {
+            rows.Add(Row(_text.RemoveToken, null, PushButton(_text.RemoveToken, () =>
+            {
+                ChangeToken(store => store.Delete(CredentialKeys.CopilotToken));
+                Refresh();
+            })));
+        }
+
+        return Group([.. rows]);
+    }
+
+    private bool StoredToken()
+    {
+        try
+        {
+            return !string.IsNullOrWhiteSpace(_signIns.Store.Read(CredentialKeys.CopilotToken));
+        }
+        catch (Exception exception)
+        {
+            _log.LogWarning("Credential store not readable: {Error}", exception.GetType().Name);
+            return false;
+        }
+    }
+
+    // Only the type is logged, a message of the store could quote the target.
+    private bool ChangeToken(Action<ICredentialStore> change)
+    {
+        try
+        {
+            change(_signIns.Store);
+            _log.LogInformation("Own Copilot token changed");
+            _signIns.TokenChanged();
+            return true;
+        }
+        catch (Exception exception)
+        {
+            _log.LogWarning("Own Copilot token not changed: {Error}", exception.GetType().Name);
+            return false;
+        }
     }
 
     private void Change(Func<AppSettings, AppSettings> change)

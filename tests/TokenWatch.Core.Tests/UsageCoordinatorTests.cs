@@ -1,5 +1,6 @@
 using System.Threading.Channels;
 using Microsoft.Extensions.Time.Testing;
+using TokenWatch.Core.Display;
 using TokenWatch.Core.Models;
 using TokenWatch.Core.Providers;
 using TokenWatch.Core.Scheduling;
@@ -504,6 +505,70 @@ public sealed class UsageCoordinatorTests : IAsyncDisposable
 
         var cached = new SnapshotCache(_paths).Load(_clock.GetUtcNow());
         Assert.False(cached.TryGetValue(ToolId.Claude, out var entry) && entry.RateLimitHits > 0);
+    }
+
+    [Fact]
+    public async Task Disabled_tool_is_neither_polled_nor_shown()
+    {
+        var claude = new FakeProvider(ToolId.Claude);
+        var copilot = new FakeProvider(ToolId.Copilot);
+        var coordinator = Coordinator(claude, copilot);
+        coordinator.SetDisabled([ToolId.Copilot]);
+        _run = coordinator.RunAsync(_stop.Token);
+
+        var states = await NextUpdate();
+
+        Assert.Equal([ToolId.Claude], states.Keys);
+        Assert.Equal([ToolId.Claude], coordinator.States.Keys);
+        Assert.Equal(0, copilot.Calls);
+    }
+
+    [Fact]
+    public async Task Disabled_tool_is_missing_from_every_view()
+    {
+        var coordinator = Coordinator(new FakeProvider(ToolId.Claude), new FakeProvider(ToolId.Codex), new FakeProvider(ToolId.Copilot));
+        coordinator.SetDisabled([ToolId.Codex]);
+        _run = coordinator.RunAsync(_stop.Token);
+        await NextUpdate();
+        var states = await NextUpdate();
+        var options = new DisplayOptions(Language.German, TimeZoneInfo.Utc);
+        var now = _clock.GetUtcNow();
+
+        Assert.Equal([ToolId.Claude, ToolId.Copilot], TrayDisplay.VisibleTools(states));
+        Assert.Equal(
+            [ToolId.Claude, ToolId.Copilot],
+            ReadoutDisplay.Describe(states, new ReadoutOptions(), options, now).Segments.Select(segment => segment.Tool));
+        Assert.Equal([ToolId.Claude, ToolId.Copilot], OverviewContent.Describe(states, options, now).Cards.Select(card => card.Tool));
+        Assert.Null(BestTool.Recommend(states, now));
+    }
+
+    [Fact]
+    public async Task Enabling_a_tool_again_polls_it_without_a_restart()
+    {
+        var claude = new FakeProvider(ToolId.Claude);
+        var copilot = new FakeProvider(ToolId.Copilot);
+        var coordinator = Coordinator(claude, copilot);
+        coordinator.SetDisabled([ToolId.Copilot]);
+        _run = coordinator.RunAsync(_stop.Token);
+        await NextUpdate();
+
+        coordinator.SetDisabled([]);
+
+        await copilot.Started.WaitAsync(TestTimeout);
+        var states = await NextUpdate();
+        Assert.Equal(RefreshOutcomeKind.Changed, states[ToolId.Copilot].LastOutcome);
+    }
+
+    [Fact]
+    public async Task Disabling_a_tool_hides_it_at_once()
+    {
+        var coordinator = Run(new FakeProvider(ToolId.Claude), new FakeProvider(ToolId.Codex));
+        await NextUpdate();
+        await NextUpdate();
+
+        coordinator.SetDisabled([ToolId.Codex]);
+
+        Assert.Equal([ToolId.Claude], coordinator.States.Keys);
     }
 
     private sealed class FakeProvider(ToolId id) : IUsageProvider

@@ -1,5 +1,6 @@
 using TokenWatch.Core.Charts;
 using TokenWatch.Core.Display;
+using TokenWatch.Core.Models;
 using TokenWatch.Core.Notifications;
 
 namespace TokenWatch.Core.Storage;
@@ -28,6 +29,32 @@ public sealed record AppSettings
     public bool ReadoutShowRemaining { get; init; }
     public double? ReadoutLeft { get; init; }
     public double? ReadoutTop { get; init; }
+    public bool ClaudeEnabled { get; init; } = true;
+    public bool CodexEnabled { get; init; } = true;
+    public bool CopilotEnabled { get; init; } = true;
+
+    // At least one tool stays on, otherwise no tray icon would be left to reach the app.
+    public IReadOnlySet<ToolId> DisabledTools()
+    {
+        var disabled = Enum.GetValues<ToolId>().Where(tool => !IsSwitchedOn(tool)).ToHashSet();
+        return disabled.Count == Enum.GetValues<ToolId>().Length ? new HashSet<ToolId>() : disabled;
+    }
+
+    public bool IsEnabled(ToolId tool) => !DisabledTools().Contains(tool);
+
+    public AppSettings WithEnabled(ToolId tool, bool enabled) => tool switch
+    {
+        ToolId.Claude => this with { ClaudeEnabled = enabled },
+        ToolId.Codex => this with { CodexEnabled = enabled },
+        _ => this with { CopilotEnabled = enabled },
+    };
+
+    private bool IsSwitchedOn(ToolId tool) => tool switch
+    {
+        ToolId.Claude => ClaudeEnabled,
+        ToolId.Codex => CodexEnabled,
+        _ => CopilotEnabled,
+    };
 }
 
 // One instance per app, so the popover and the settings window never overwrite each other's changes.
