@@ -60,6 +60,9 @@ public partial class PopoverWindow : Window
     private readonly ToggleButton _hideSwitch;
     private IReadOnlyDictionary<ToolId, ProviderState> _states = new Dictionary<ToolId, ProviderState>();
     private AppSettings _settings;
+    private RadioButton? _overviewTab;
+
+    // Null is the overview tab.
     private ToolId? _selected;
     private string? _tokenModel;
     private ScreenPoint? _anchor;
@@ -225,11 +228,18 @@ public partial class PopoverWindow : Window
         var now = _clock.GetUtcNow();
         RenderTabs();
 
-        if (_selected is not { } tool || !_states.TryGetValue(tool, out var state))
+        if (_selected is not { } tool)
+        {
+            RenderOverview(now);
+            return;
+        }
+
+        if (!_states.TryGetValue(tool, out var state))
         {
             return;
         }
 
+        Status.Visibility = Visibility.Visible;
         Status.Text = UsageDisplay.DescribeStatus(state, _options, now).Text;
         RenderContent(PopoverContent.Describe(state, _options, now));
         RenderCharts(tool, now);
@@ -238,18 +248,21 @@ public partial class PopoverWindow : Window
 
     private void RenderTabs()
     {
+        // First and checked from the start, a later open keeps the last chosen tab.
+        if (_overviewTab is null)
+        {
+            _overviewTab = new RadioButton { Content = _text.Overview, Style = (Style)FindResource("TabButton"), GroupName = "tools" };
+            _overviewTab.Checked += (_, _) => Select(null);
+            Tabs.Children.Insert(0, _overviewTab);
+            _overviewTab.IsChecked = true;
+        }
+
         foreach (var tool in _states.Keys.Order().Where(tool => !_tabs.ContainsKey(tool)))
         {
             var tab = new RadioButton { Content = tool.ToString(), Style = (Style)FindResource("TabButton"), GroupName = "tools" };
             tab.Checked += (_, _) => Select(tool);
             _tabs[tool] = tab;
             Tabs.Children.Add(tab);
-        }
-
-        if (_selected is null && _tabs.Count > 0)
-        {
-            var first = _states.Keys.Order().FirstOrDefault(tool => _states[tool].IsConfigured, _tabs.Keys.Min());
-            _tabs[first].IsChecked = true;
         }
     }
 
@@ -263,11 +276,56 @@ public partial class PopoverWindow : Window
         }
     }
 
-    private void Select(ToolId tool)
+    private void Select(ToolId? tool)
     {
         _selected = tool;
         Scroller.ScrollToTop();
         Render();
+    }
+
+    // Each card has its own status, so the shared status line stays hidden here.
+    private void RenderOverview(DateTimeOffset now)
+    {
+        Status.Visibility = Visibility.Collapsed;
+        var overview = OverviewContent.Describe(_states, _options, now);
+        Body.Children.Clear();
+
+        if (overview.Recommendation is { } recommendation)
+        {
+            Body.Children.Add(RecommendationBanner(recommendation));
+        }
+
+        foreach (var card in overview.Cards)
+        {
+            var view = new OverviewCard();
+            view.Show(card);
+            view.Clicked += () => SelectTab(card.Tool);
+            Body.Children.Add(view);
+        }
+    }
+
+    private Border RecommendationBanner(string text)
+    {
+        var line = new TextBlock
+        {
+            Text = text,
+            Style = (Style)FindResource("BaseText"),
+            TextWrapping = TextWrapping.Wrap,
+            TextTrimming = TextTrimming.None,
+        };
+        line.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
+
+        var banner = new Border
+        {
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(14),
+            Padding = new Thickness(10, 9, 10, 9),
+            Margin = new Thickness(0, 0, 0, 12),
+            Child = line,
+        };
+        banner.SetResourceReference(Border.BackgroundProperty, "CardFill");
+        banner.SetResourceReference(Border.BorderBrushProperty, "Accent");
+        return banner;
     }
 
     private void RenderContent(TabContent content)

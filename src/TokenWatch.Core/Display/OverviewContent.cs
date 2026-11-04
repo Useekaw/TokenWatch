@@ -7,6 +7,7 @@ public sealed record OverviewWindow(string Id, string Label, string Value, doubl
 // Status and NeedsSignIn match the tray icon, so the dot and the icon never disagree.
 public sealed record ProviderCard(
     ToolId Tool,
+    string Mark,
     string Name,
     string? Plan,
     DangerLevel Status,
@@ -41,7 +42,7 @@ public static class OverviewContent
         if (meters.Count == 0)
         {
             return new ProviderCard(
-                state.Id, name, state.Snapshot?.Plan, tray.Danger, tray.ShowsWarning, [], null, null,
+                state.Id, MarkOf(state.Id), name, state.Snapshot?.Plan, tray.Danger, tray.ShowsWarning, [], null, null,
                 PopoverContent.Hint(state, options, now));
         }
 
@@ -62,6 +63,7 @@ public static class OverviewContent
 
         return new ProviderCard(
             state.Id,
+            MarkOf(state.Id),
             name,
             state.Snapshot?.Plan,
             tray.Danger,
@@ -71,6 +73,15 @@ public static class OverviewContent
             others.Count == 0 ? null : string.Join(DetailSeparator, others),
             null);
     }
+
+    // All three names start with C, one letter would not tell them apart.
+    public static string MarkOf(ToolId tool) => tool switch
+    {
+        ToolId.Claude => "Cl",
+        ToolId.Codex => "Cx",
+        ToolId.Copilot => "Cp",
+        _ => tool.ToString()[..2],
+    };
 
     private static string? Recommendation(
         IReadOnlyDictionary<ToolId, ProviderState> states,
