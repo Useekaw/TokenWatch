@@ -51,7 +51,7 @@ public static class PopoverContent
 
     public static double BarFill(double? percent) => Math.Clamp(percent ?? 0, 0, 100) / 100;
 
-    private static string Hint(ProviderState state, DisplayOptions options, DateTimeOffset now)
+    internal static string Hint(ProviderState state, DisplayOptions options, DateTimeOffset now)
     {
         var status = UsageDisplay.DescribeStatus(state, options, now);
 
