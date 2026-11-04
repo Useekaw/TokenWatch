@@ -97,14 +97,30 @@ public sealed class CopilotCredentialsTests : IDisposable
     }
 
     [Fact]
-    public async Task Failed_gh_call_is_not_kept()
+    public async Task Failed_gh_call_is_kept_for_2_minutes()
     {
         _gh.Token = null;
         await Get();
         _gh.Token = "gho_later";
+        _clock.Advance(TimeSpan.FromSeconds(119));
 
+        Assert.Equal(CopilotTokenSource.GhTokenVariable, (await Get())!.Source);
+        Assert.Equal(1, _gh.Calls);
+
+        _clock.Advance(TimeSpan.FromSeconds(1));
         Assert.Equal("gho_later", (await Get())!.Value);
         Assert.Equal(2, _gh.Calls);
+    }
+
+    [Fact]
+    public async Task Forget_also_drops_a_failed_gh_call()
+    {
+        _gh.Token = null;
+        await Get();
+        _credentials.Forget();
+        _gh.Token = "gho_later";
+
+        Assert.Equal("gho_later", (await Get())!.Value);
     }
 
     [Fact]

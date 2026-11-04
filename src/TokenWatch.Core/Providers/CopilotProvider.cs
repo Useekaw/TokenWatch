@@ -88,7 +88,7 @@ public sealed class CopilotProvider(
                 return RefreshOutcome.Failed(_text.CopilotNoQuota);
             }
 
-            var snapshot = new ProviderUsageSnapshot(usage.Plan, usage.Meters, now, CopilotUsagePayload.PremiumMeter);
+            var snapshot = new ProviderUsageSnapshot(usage.Plan, usage.Meters, now, usage.Meters[0].Id);
             return snapshot.HasSameValues(previous) ? RefreshOutcome.Unchanged() : RefreshOutcome.Changed(snapshot);
         }
         catch (Exception exception) when (

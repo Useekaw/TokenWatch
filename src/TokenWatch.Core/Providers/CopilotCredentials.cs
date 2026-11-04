@@ -25,8 +25,11 @@ public sealed class CopilotCredentials(IGhCli gh, Func<string, string?> environm
     // A gh call starts a process, the token it returns is kept for this long.
     public static readonly TimeSpan GhTokenLifetime = TimeSpan.FromMinutes(15);
 
+    // A signed-out gh is not started again on every refresh.
+    public static readonly TimeSpan GhFailureLifetime = TimeSpan.FromMinutes(2);
+
     private readonly Lock _gate = new();
-    private (string Token, DateTimeOffset At)? _ghToken;
+    private (string? Token, DateTimeOffset At)? _ghToken;
 
     // Without starting gh, so the coordinator can ask on every loop.
     public CopilotTokenSource? Detect(ProviderContext context)
@@ -95,7 +98,7 @@ public sealed class CopilotCredentials(IGhCli gh, Func<string, string?> environm
         var now = context.Clock.GetUtcNow();
         lock (_gate)
         {
-            if (_ghToken is { } cached && now - cached.At < GhTokenLifetime)
+            if (_ghToken is { } cached && now - cached.At < (cached.Token is null ? GhFailureLifetime : GhTokenLifetime))
             {
                 return cached.Token;
             }
@@ -109,7 +112,7 @@ public sealed class CopilotCredentials(IGhCli gh, Func<string, string?> environm
         var token = await gh.TokenAsync(executable, context.Log, ct);
         lock (_gate)
         {
-            _ghToken = token is null ? null : (token, now);
+            _ghToken = (token, now);
         }
 
         return token;

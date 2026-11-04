@@ -140,6 +140,7 @@ public sealed class CopilotUsagePayloadTests
 
         var meter = Assert.Single(Parse(json).Meters);
 
+        Assert.Equal(CopilotUsagePayload.ChatMeter, meter.Id);
         Assert.Equal("Chat", meter.Label);
         Assert.Equal(10, meter.Used);
         Assert.Equal(50, meter.Limit);

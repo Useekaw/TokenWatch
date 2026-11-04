@@ -1,5 +1,6 @@
 using System.Threading.Channels;
 using Microsoft.Extensions.Time.Testing;
+using TokenWatch.Core.Display;
 using TokenWatch.Core.Models;
 using TokenWatch.Core.Providers;
 using TokenWatch.Core.Scheduling;
@@ -520,6 +521,25 @@ public sealed class UsageCoordinatorTests : IAsyncDisposable
         Assert.Equal([ToolId.Claude], states.Keys);
         Assert.Equal([ToolId.Claude], coordinator.States.Keys);
         Assert.Equal(0, copilot.Calls);
+    }
+
+    [Fact]
+    public async Task Disabled_tool_is_missing_from_every_view()
+    {
+        var coordinator = Coordinator(new FakeProvider(ToolId.Claude), new FakeProvider(ToolId.Codex), new FakeProvider(ToolId.Copilot));
+        coordinator.SetDisabled([ToolId.Codex]);
+        _run = coordinator.RunAsync(_stop.Token);
+        await NextUpdate();
+        var states = await NextUpdate();
+        var options = new DisplayOptions(Language.German, TimeZoneInfo.Utc);
+        var now = _clock.GetUtcNow();
+
+        Assert.Equal([ToolId.Claude, ToolId.Copilot], TrayDisplay.VisibleTools(states));
+        Assert.Equal(
+            [ToolId.Claude, ToolId.Copilot],
+            ReadoutDisplay.Describe(states, new ReadoutOptions(), options, now).Segments.Select(segment => segment.Tool));
+        Assert.Equal([ToolId.Claude, ToolId.Copilot], OverviewContent.Describe(states, options, now).Cards.Select(card => card.Tool));
+        Assert.Null(BestTool.Recommend(states, now));
     }
 
     [Fact]

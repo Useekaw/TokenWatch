@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using TokenWatch.Core.Providers;
 
@@ -65,8 +66,9 @@ internal sealed partial class WindowsCredentialStore : ICredentialStore
         }
         finally
         {
-            // The secret must not linger in unmanaged memory.
-            Marshal.Copy(new byte[bytes.Length], 0, blob, bytes.Length);
+            // The copies of the secret must not linger, the string itself is out of reach.
+            CryptographicOperations.ZeroMemory(bytes);
+            Marshal.Copy(bytes, 0, blob, bytes.Length);
             Marshal.FreeHGlobal(blob);
             Marshal.FreeHGlobal(target);
             Marshal.FreeHGlobal(user);

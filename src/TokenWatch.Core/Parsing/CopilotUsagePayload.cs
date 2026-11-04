@@ -13,7 +13,7 @@ public static class CopilotUsagePayload
 {
     public const string PremiumMeter = "premium";
 
-    private const string ChatMeter = "chat";
+    public const string ChatMeter = "chat";
     private const string EndedSku = "subscription_ended";
 
     public static CopilotUsage? Parse(string json, Language language)
@@ -94,7 +94,7 @@ public static class CopilotUsagePayload
         }
 
         var used = Math.Max(0, total - left);
-        return new ProviderMeter(PremiumMeter, text.ChatQuota, MeterKind.Percent)
+        return new ProviderMeter(ChatMeter, text.ChatQuota, MeterKind.Percent)
         {
             Used = used,
             Limit = total,
