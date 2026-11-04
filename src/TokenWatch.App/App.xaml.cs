@@ -25,7 +25,7 @@ public partial class App : Application
     private const string FakeSwitch = "--fake";
     private const string FakeSignedOutSwitch = "--fake=signed-out";
     private const string FakeRisingSwitch = "--fake=rising";
-    private const string FakeSwitchSwitch = "--fake=switch";
+    private const string FakeBestToolSwitch = "--fake=switch";
 
     private static readonly TimeSpan RedrawInterval = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(3);
@@ -67,7 +67,7 @@ public partial class App : Application
             return;
         }
 
-        var fake = e.Args.FirstOrDefault(arg => arg is FakeSwitch or FakeSignedOutSwitch or FakeRisingSwitch or FakeSwitchSwitch);
+        var fake = e.Args.FirstOrDefault(arg => arg is FakeSwitch or FakeSignedOutSwitch or FakeRisingSwitch or FakeBestToolSwitch);
         var paths = new StoragePaths(
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TokenWatch"));
         if (fake is not null)
@@ -230,7 +230,7 @@ public partial class App : Application
         {
             FakeSignedOutSwitch => FakeScenario.SignedOut,
             FakeRisingSwitch => FakeScenario.Rising,
-            FakeSwitchSwitch => FakeScenario.Switch,
+            FakeBestToolSwitch => FakeScenario.Switch,
             _ => FakeScenario.Normal,
         };
         return

@@ -132,6 +132,20 @@ public class OverviewContentTests
     }
 
     [Fact]
+    public void Missing_sign_in_hides_old_values()
+    {
+        var snapshot = Snapshot("a", Percent("a", "A", 40));
+
+        var card = OverviewContent.Describe(
+            States(State(ToolId.Claude, snapshot, RefreshOutcomeKind.NeedsCredential, "Sitzung abgelaufen")), De, Now).Cards.Single();
+
+        Assert.Empty(card.Windows);
+        Assert.Null(card.ResetLine);
+        Assert.Equal("Sitzung abgelaufen", card.Hint);
+        Assert.True(card.NeedsSignIn);
+    }
+
+    [Fact]
     public void Missing_data_shows_the_provider_error()
     {
         var card = OverviewContent.Describe(

@@ -39,11 +39,12 @@ public static class OverviewContent
         var meters = state.Snapshot?.Meters ?? [];
         var name = state.Id.ToString();
 
-        if (meters.Count == 0)
+        // Old values next to a missing sign-in would look current, the hint says what is wrong.
+        if (meters.Count == 0 || tray.ShowsWarning)
         {
             return new ProviderCard(
                 state.Id, MarkOf(state.Id), name, state.Snapshot?.Plan, tray.Danger, tray.ShowsWarning, [], null, null,
-                PopoverContent.Hint(state, options, now));
+                meters.Count == 0 ? PopoverContent.Hint(state, options, now) : UsageDisplay.DescribeStatus(state, options, now).Text);
         }
 
         var described = meters
