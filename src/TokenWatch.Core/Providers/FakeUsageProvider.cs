@@ -116,6 +116,7 @@ public sealed class FakeUsageProvider(
                 Used = 2,
                 Text = _text.SavedResetCount(2),
             },
+            new ProviderMeter("credit_balance", _text.PremiumTokens, MeterKind.Count) { Used = 1234 },
         ],
         now,
         FiveHourId);

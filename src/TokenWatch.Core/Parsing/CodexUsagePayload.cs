@@ -15,6 +15,7 @@ public static class CodexUsagePayload
     public const string WeekMeter = "weekly";
     public const string CreditMeter = "credit";
     public const string ResetsMeter = "resets";
+    public const string BalanceMeter = "credit_balance";
 
     private const int WeekMinutes = 10080;
     private const int FiveHourMinutes = 300;
@@ -33,7 +34,8 @@ public static class CodexUsagePayload
                 Number(spend, "used_percent"),
                 spend,
                 Time(spend, "reset_at"),
-                Number(Child(root, "rate_limit_reset_credits"), "available_count"));
+                Number(Child(root, "rate_limit_reset_credits"), "available_count"),
+                Credits(Child(root, "credits"), "has_credits"));
         }, language);
 
     // Result of account/rateLimits/read, field names in camelCase.
@@ -49,7 +51,8 @@ public static class CodexUsagePayload
                 100 - Number(spend, "remainingPercent"),
                 spend,
                 Time(spend, "resetsAt"),
-                Number(Child(root, "rateLimitResetCredits"), "availableCount"));
+                Number(Child(root, "rateLimitResetCredits"), "availableCount"),
+                Credits(Child(limits, "credits"), "hasCredits"));
         }, language);
 
     // A window of a week or longer is the week, even when it arrives as primary.
@@ -121,6 +124,11 @@ public static class CodexUsagePayload
             });
         }
 
+        if (Balance(fields.Credits, text) is { } balance)
+        {
+            meters.Add(balance);
+        }
+
         return meters;
     }
 
@@ -142,6 +150,30 @@ public static class CodexUsagePayload
             >= 60 and var length when length % 60 == 0 => text.WindowHours(length / 60),
             _ => fallback,
         };
+
+    // Same rules as the Codex TUI: unlimited first, then a positive balance, otherwise only available.
+    private static ProviderMeter? Balance(CodexCredits credits, UiText text)
+    {
+        if (credits.Unlimited)
+        {
+            return new ProviderMeter(BalanceMeter, text.PremiumTokens, MeterKind.Text) { Text = text.Unlimited };
+        }
+
+        if (!credits.HasCredits)
+        {
+            return null;
+        }
+
+        return credits.Balance is { } balance && double.IsFinite(balance) && balance > 0
+            ? new ProviderMeter(BalanceMeter, text.PremiumTokens, MeterKind.Count)
+            {
+                Used = Math.Round(balance, MidpointRounding.AwayFromZero),
+            }
+            : new ProviderMeter(BalanceMeter, text.PremiumTokens, MeterKind.Text) { Text = text.Available };
+    }
+
+    private static CodexCredits Credits(JsonElement credits, string hasCredits) =>
+        new(Flag(credits, hasCredits), Flag(credits, "unlimited"), Amount(credits, "balance"));
 
     private static string? SpendText(JsonElement spend) =>
         Amount(spend, "used") is { } used && Amount(spend, "limit") is { } limit
@@ -166,6 +198,9 @@ public static class CodexUsagePayload
         var child = Child(element, name);
         return child.ValueKind == JsonValueKind.Number ? child.GetDouble() : null;
     }
+
+    private static bool Flag(JsonElement element, string name) =>
+        Child(element, name).ValueKind == JsonValueKind.True;
 
     private static string? Text(JsonElement element, string name)
     {
@@ -203,5 +238,8 @@ public static class CodexUsagePayload
         double? SpendPercent,
         JsonElement Spend,
         DateTimeOffset? SpendReset,
-        double? ResetCredits);
+        double? ResetCredits,
+        CodexCredits Credits);
+
+    private sealed record CodexCredits(bool HasCredits, bool Unlimited, double? Balance);
 }

@@ -21,6 +21,7 @@ public static class LogSafety
     {
         "rateLimitUpsell",
         "rate_limit_upsell",
+        "balance",
     };
 
     // Type and method frames only. Never hand the exception itself to a logger.
