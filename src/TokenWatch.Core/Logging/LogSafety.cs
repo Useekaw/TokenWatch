@@ -21,6 +21,8 @@ public static class LogSafety
     {
         "rateLimitUpsell",
         "rate_limit_upsell",
+
+        // Codex credit balance, masked wherever it appears, it can arrive as a number.
         "balance",
     };
 
