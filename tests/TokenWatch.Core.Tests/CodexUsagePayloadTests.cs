@@ -17,7 +17,7 @@ public sealed class CodexUsagePayloadTests
     {
         Assert.NotNull(usage);
         Assert.Equal("plus", usage.Plan);
-        Assert.Equal(["session", "weekly", "credit", "resets"], usage.Meters.Select(meter => meter.Id));
+        Assert.Equal(["session", "weekly", "credit", "resets", "credit_balance"], usage.Meters.Select(meter => meter.Id));
 
         var session = Meter(usage, CodexUsagePayload.SessionMeter);
         Assert.Equal(42, session.Used);
@@ -41,6 +41,14 @@ public sealed class CodexUsagePayloadTests
         Assert.Equal(3, resets.Used);
         Assert.Equal(MeterKind.Count, resets.Kind);
         Assert.Equal("3 verfügbar", resets.Text);
+
+        var balance = Meter(usage, CodexUsagePayload.BalanceMeter);
+        Assert.Equal(1234, balance.Used);
+        Assert.Equal(MeterKind.Count, balance.Kind);
+        Assert.Equal("Premiumtoken", balance.Label);
+        Assert.Null(balance.Text);
+        Assert.Null(balance.Limit);
+        Assert.Null(balance.ResetAt);
     }
 
     [Fact]
@@ -66,7 +74,134 @@ public sealed class CodexUsagePayloadTests
 
         Assert.Equal("Week", Meter(usage, CodexUsagePayload.WeekMeter).Label);
         Assert.Equal("Credit limit", Meter(usage, CodexUsagePayload.CreditMeter).Label);
+        Assert.Equal("Premium tokens", Meter(usage, CodexUsagePayload.BalanceMeter).Label);
     }
+
+    [Fact]
+    public void Balance_is_shown_in_the_number_format_of_the_language()
+    {
+        var german = Meter(CodexUsagePayload.ParseHttp(Fixture("codex-usage.json"), Language.German)!, CodexUsagePayload.BalanceMeter);
+        var english = Meter(CodexUsagePayload.ParseHttp(Fixture("codex-usage.json"), Language.English)!, CodexUsagePayload.BalanceMeter);
+        var now = DateTimeOffset.UnixEpoch;
+
+        Assert.Equal("1.234", UsageDisplay.Describe(german, new DisplayOptions(Language.German, TimeZoneInfo.Utc), now).Value);
+        Assert.Equal("1,234", UsageDisplay.Describe(english, new DisplayOptions(Language.English, TimeZoneInfo.Utc), now).Value);
+    }
+
+    private const string Windows = "\"primary_window\":{\"used_percent\":3}";
+
+    private static CodexUsage HttpWithCredits(string credits) =>
+        CodexUsagePayload.ParseHttp("""{"rate_limit":{""" + Windows + """},"credits":""" + credits + "}", Language.German)!;
+
+    private static CodexUsage RpcWithCredits(string credits) =>
+        CodexUsagePayload.ParseRpc("""{"rateLimits":{"primary":{"usedPercent":3},"credits":""" + credits + "}}", null, Language.German)!;
+
+    [Theory]
+    [InlineData("\"1234.4\"", 1234)]
+    [InlineData("\"1234.5\"", 1235)]
+    [InlineData("1234.4", 1234)]
+    [InlineData("\"7\"", 7)]
+    [InlineData("\" 42 \"", 42)]
+    public void Positive_balance_gives_a_rounded_count(string balance, double expected)
+    {
+        foreach (var usage in new[]
+                 {
+                     HttpWithCredits("""{"has_credits":true,"unlimited":false,"balance":""" + balance + "}"),
+                     RpcWithCredits("""{"hasCredits":true,"unlimited":false,"balance":""" + balance + "}"),
+                 })
+        {
+            var meter = Meter(usage, CodexUsagePayload.BalanceMeter);
+            Assert.Equal(MeterKind.Count, meter.Kind);
+            Assert.Equal(expected, meter.Used);
+            Assert.Null(meter.Text);
+        }
+    }
+
+    [Theory]
+    [InlineData("\"balance\":\"1234\"")]
+    [InlineData("\"balance\":null")]
+    [InlineData("\"has_credits\":false,\"balance\":\"5\"")]
+    public void Unlimited_wins_over_the_balance(string rest)
+    {
+        var usage = HttpWithCredits("""{"unlimited":true,""" + rest + "}");
+
+        var meter = Meter(usage, CodexUsagePayload.BalanceMeter);
+        Assert.Equal(MeterKind.Text, meter.Kind);
+        Assert.Equal("Unbegrenzt", meter.Text);
+        Assert.Null(meter.Used);
+    }
+
+    [Fact]
+    public void Unlimited_is_read_from_the_rpc_as_well() =>
+        Assert.Equal("Unbegrenzt", Meter(RpcWithCredits("""{"hasCredits":false,"unlimited":true,"balance":null}"""), CodexUsagePayload.BalanceMeter).Text);
+
+    [Theory]
+    [InlineData("\"balance\":null")]
+    [InlineData("")]
+    [InlineData("\"balance\":\"\"")]
+    [InlineData("\"balance\":\"   \"")]
+    [InlineData("\"balance\":\"0\"")]
+    [InlineData("\"balance\":\"-3\"")]
+    [InlineData("\"balance\":\"abc\"")]
+    [InlineData("\"balance\":\"NaN\"")]
+    [InlineData("\"balance\":\"Infinity\"")]
+    [InlineData("\"balance\":{\"value\":5}")]
+    public void Credits_without_a_usable_balance_are_available(string balance)
+    {
+        var separator = balance.Length > 0 ? "," : "";
+        foreach (var usage in new[]
+                 {
+                     HttpWithCredits("""{"has_credits":true,"unlimited":false""" + separator + balance + "}"),
+                     RpcWithCredits("""{"hasCredits":true,"unlimited":false""" + separator + balance + "}"),
+                 })
+        {
+            var meter = Meter(usage, CodexUsagePayload.BalanceMeter);
+            Assert.Equal(MeterKind.Text, meter.Kind);
+            Assert.Equal("Verfügbar", meter.Text);
+            Assert.Null(meter.Used);
+        }
+    }
+
+    [Fact]
+    public void Available_follows_the_language()
+    {
+        var usage = CodexUsagePayload.ParseHttp("""{"rate_limit":{""" + Windows + """},"credits":{"has_credits":true}}""", Language.English)!;
+
+        Assert.Equal("Available", Meter(usage, CodexUsagePayload.BalanceMeter).Text);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("\"lots\"")]
+    [InlineData("[1,2]")]
+    [InlineData("{}")]
+    [InlineData("""{"has_credits":false,"unlimited":false,"balance":"500"}""")]
+    [InlineData("""{"has_credits":"true","unlimited":"true","balance":"500"}""")]
+    [InlineData("""{"hasCredits":true,"balance":"500"}""")]
+    public void Missing_or_broken_credits_give_no_meter_and_keep_the_windows(string credits)
+    {
+        var usage = HttpWithCredits(credits);
+
+        Assert.Equal([CodexUsagePayload.SessionMeter], usage.Meters.Select(meter => meter.Id));
+        Assert.Equal(3, usage.Meters[0].Used);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("\"lots\"")]
+    [InlineData("[1,2]")]
+    [InlineData("""{"hasCredits":"true","balance":"500"}""")]
+    [InlineData("""{"has_credits":true,"balance":"500"}""")]
+    public void Missing_or_broken_rpc_credits_give_no_meter_and_keep_the_windows(string credits)
+    {
+        var usage = RpcWithCredits(credits);
+
+        Assert.Equal([CodexUsagePayload.SessionMeter], usage.Meters.Select(meter => meter.Id));
+    }
+
+    [Fact]
+    public void Credits_alone_are_not_enough() =>
+        Assert.Null(CodexUsagePayload.ParseHttp("""{"credits":{"has_credits":true,"balance":"5"}}""", Language.German));
 
     [Fact]
     public void Week_arriving_as_primary_is_sorted_by_length()

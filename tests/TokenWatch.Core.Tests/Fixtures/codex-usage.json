@@ -52,6 +52,11 @@
       }
     }
   ],
+  "credits": {
+    "has_credits": true,
+    "unlimited": false,
+    "balance": "1234.4"
+  },
   "rate_limit_reset_credits": {
     "available_count": 3
   }

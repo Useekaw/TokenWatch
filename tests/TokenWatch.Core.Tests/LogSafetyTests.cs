@@ -48,6 +48,21 @@ public sealed class LogSafetyTests
         Assert.DoesNotContain("campaign", skeleton);
     }
 
+    [Theory]
+    [InlineData("""{"credits":{"has_credits":true,"balance":"98765.4"}}""")]
+    [InlineData("""{"rateLimits":{"credits":{"hasCredits":true,"balance":98765.4}}}""")]
+    public void Credit_balance_is_opaque(string json)
+    {
+        var skeleton = LogSafety.Skeleton(json);
+
+        Assert.DoesNotContain("98765", skeleton);
+        Assert.Contains("balance:", skeleton);
+    }
+
+    [Fact]
+    public void Credit_balance_null_stays_visible() =>
+        Assert.Contains("balance:null", LogSafety.Skeleton("""{"credits":{"balance":null}}"""));
+
     [Fact]
     public void Long_arrays_are_cut()
     {
