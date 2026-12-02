@@ -6,6 +6,16 @@
   "packageRules": [
     { "matchUpdateTypes": ["patch", "pin", "pinDigest", "digest"], "automerge": true },
     { "matchUpdateTypes": ["minor"], "automerge": false },
-    { "matchUpdateTypes": ["major"], "automerge": false }
+    { "matchUpdateTypes": ["major"], "automerge": false },
+    {
+      "description": ".NET SDK nur LTS: gerade Major-Versionen",
+      "matchDatasources": ["dotnet-version"],
+      "allowedVersions": "/^\\d*[02468]\\./"
+    },
+    {
+      "description": "Pakete aus dem .NET-Monorepo folgen dem LTS-Major",
+      "matchSourceUrls": ["https://github.com/dotnet/**"],
+      "allowedVersions": "/^\\d*[02468]\\./"
+    }
   ]
 }
