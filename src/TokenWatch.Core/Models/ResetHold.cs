@@ -5,8 +5,8 @@ namespace TokenWatch.Core.Models;
 // Without a reset time it holds until lifted. The meter is kept, so a change of the tray meter does not end it.
 public sealed record ResetHold(DateTimeOffset? Until)
 {
-    // A reset time that moves less than this belongs to the same window, as in the history.
-    private static readonly TimeSpan SameWindow = TimeSpan.FromMinutes(10);
+    // A reset time that moves by this much or less belongs to the same limit window.
+    public static readonly TimeSpan SameWindow = TimeSpan.FromMinutes(10);
 
     public string? MeterId { get; init; }
 

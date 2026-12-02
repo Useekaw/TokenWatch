@@ -14,7 +14,6 @@ public sealed class UsageHistory
     private static readonly TimeSpan MinRateSpacing = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan RateSpan = TimeSpan.FromHours(5);
     private static readonly TimeSpan SaveSpacing = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan WindowShift = TimeSpan.FromMinutes(10);
 
     private readonly string _ratePath;
     private readonly string _dailyPath;
@@ -138,7 +137,7 @@ public sealed class UsageHistory
     {
         if (day.WindowResetAt is { } previous && resetAt is { } current)
         {
-            return current - previous > WindowShift;
+            return current - previous > ResetHold.SameWindow;
         }
 
         return day.LastPercent >= MinLastForDrop && day.LastPercent - used > MinDrop;

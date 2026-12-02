@@ -22,9 +22,6 @@ public sealed class Notifier
     private static readonly TimeSpan Cooldown = TimeSpan.FromHours(3);
     private static readonly TimeSpan RearmAfter = TimeSpan.FromMinutes(6);
 
-    // A reset time that moves less than this belongs to the same window, as in the history.
-    private static readonly TimeSpan SameWindow = TimeSpan.FromMinutes(10);
-
     private static readonly int[] SeventyNinety = [70, 90];
     private static readonly int[] EveryTen = [10, 20, 30, 40, 50, 60, 70, 80, 90];
 
@@ -269,7 +266,7 @@ public sealed class Notifier
 
         var projected = Math.Round(value * 100 / elapsed, Digits);
         if (projected >= UnderUseProjection
-            || (entry.UnderUseWindow is { } sent && (reset - sent).Duration() <= SameWindow))
+            || (entry.UnderUseWindow is { } sent && (reset - sent).Duration() <= ResetHold.SameWindow))
         {
             return null;
         }
