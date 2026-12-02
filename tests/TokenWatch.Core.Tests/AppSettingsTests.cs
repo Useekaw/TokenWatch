@@ -230,72 +230,14 @@ public sealed class AppSettingsTests : IDisposable
         Assert.Equal(new ReadoutOptions(false, true, false, true, true), options);
     }
 
-    // Up to Q11a: six modes plus two compact switches. Compact kept only the main value.
-    [Theory]
-    [InlineData("FiveHour", null, true, false, false, false)]
-    [InlineData("FiveHourPace", null, true, false, true, false)]
-    [InlineData("TimeLeft", null, true, false, false, true)]
-    [InlineData("FiveHourTime", null, true, false, false, true)]
-    [InlineData("Week", null, false, true, false, false)]
-    [InlineData("FiveHourWeek", null, true, true, false, false)]
-    [InlineData("FiveHour", "ReadoutCompact", true, false, false, false)]
-    [InlineData("FiveHourPace", "ReadoutCompact", true, false, false, false)]
-    [InlineData("TimeLeft", "ReadoutCompact", true, false, false, true)]
-    [InlineData("FiveHourTime", "ReadoutCompact", true, false, false, false)]
-    [InlineData("Week", "ReadoutCompact", false, true, false, false)]
-    [InlineData("FiveHourWeek", "ReadoutCompact", true, false, false, false)]
-    [InlineData("FiveHourPace", "ReadoutUltraCompact", true, false, false, false)]
-    [InlineData("TimeLeft", "ReadoutUltraCompact", true, false, false, true)]
-    [InlineData("FiveHourWeek", "ReadoutUltraCompact", true, false, false, false)]
-    public void Old_readout_modes_map_onto_the_switches(
-        string mode, string? compact, bool fiveHour, bool week, bool pace, bool timeLeft)
-    {
-        var extra = compact is null ? "" : $", \"{compact}\": true";
-        var settings = LoadFrom($$"""{ "ReadoutMode": "{{mode}}"{{extra}}, "ReadoutMonochrome": true }""");
-
-        Assert.Equal((fiveHour, week, pace, timeLeft), (settings.ReadoutFiveHour, settings.ReadoutWeek, settings.ReadoutPace, settings.ReadoutTimeLeft));
-        Assert.True(settings.ReadoutMonochrome);
-    }
-
+    // Settings files from before Q11b still carry the old readout fields. They are ignored, the rest is kept.
     [Fact]
-    public void Compact_switched_off_keeps_the_mode()
+    public void Old_readout_fields_are_ignored_and_current_fields_kept()
     {
-        var settings = LoadFrom("""{ "ReadoutMode": "FiveHourWeek", "ReadoutCompact": false, "ReadoutUltraCompact": false }""");
+        var settings = LoadFrom(
+            """{ "ReadoutMode": "Week", "ReadoutCompact": true, "ReadoutUltraCompact": true, "ReadoutMonochrome": true, "PopoverPinned": true, "ReadoutWeek": true }""");
 
-        Assert.True(settings.ReadoutWeek);
-    }
-
-    [Fact]
-    public void Compact_without_a_mode_starts_from_the_old_default()
-    {
-        var settings = LoadFrom("""{ "ReadoutCompact": true }""");
-
-        Assert.True(settings.ReadoutFiveHour);
-        Assert.False(settings.ReadoutPace);
-    }
-
-    [Fact]
-    public void A_broken_old_mode_gives_the_default_switches()
-    {
-        var settings = LoadFrom("""{ "ReadoutMode": "Sideways", "ReadoutUltraCompact": "yes" }""");
-
-        Assert.Equal(new AppSettings(), settings);
-    }
-
-    [Fact]
-    public void Old_fields_are_not_written_back()
-    {
-        var store = new SettingsStore(_paths);
-        LoadFrom("""{ "ReadoutMode": "Week", "ReadoutCompact": true }""");
-
-        store.Save(store.Load());
-
-        var json = File.ReadAllText(_paths.Settings);
-        Assert.DoesNotContain("ReadoutMode", json);
-        Assert.DoesNotContain("ReadoutCompact", json);
-        Assert.DoesNotContain("ReadoutUltraCompact", json);
-        Assert.True(store.Load().ReadoutWeek);
-        Assert.False(store.Load().ReadoutFiveHour);
+        Assert.Equal(new AppSettings { ReadoutMonochrome = true, PopoverPinned = true, ReadoutWeek = true }, settings);
     }
 
     [Fact]
