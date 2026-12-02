@@ -48,6 +48,7 @@ public partial class App : Application
     private CopilotCredentials? _copilot;
     private Task? _run;
     private ThemeManager? _theme;
+    private string _icons = "";
     private TrayHost? _tray;
     private PopoverWindow? _popover;
     private ReadoutHolds? _holds;
@@ -72,6 +73,10 @@ public partial class App : Application
         var fake = e.Args.FirstOrDefault(arg => arg is FakeSwitch or FakeSignedOutSwitch or FakeRisingSwitch or FakeBestToolSwitch);
         var paths = new StoragePaths(
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TokenWatch"));
+
+        // Icons come from the real folder in a fake run too, so a look with sample values shows them.
+        _icons = paths.Icons;
+        var iconPaths = paths;
         if (fake is not null)
         {
             paths = paths.ForFake();
@@ -125,7 +130,8 @@ public partial class App : Application
             _history[provider.Id] = new UsageHistory(provider.Id, paths, _options.TimeZone, storageLog);
         }
 
-        _theme = new ThemeManager(this);
+        Logo.Load(iconPaths, _log);
+        _theme = new ThemeManager(this, settings.Current.ColorScheme);
 
         var coordinator = _coordinator;
         var scanner = _scanner;
@@ -189,6 +195,7 @@ public partial class App : Application
         settings.Changed += UpdateHotkey;
         settings.Changed += current => _options = _options with { WorkWeek = current.WorkWeek(_options.TimeZone) };
         settings.Changed += current => coordinator.SetDisabled(current.DisabledTools());
+        settings.Changed += current => _theme.SetScheme(current.ColorScheme);
         settings.Changed += _ => Redraw();
         // A fake run never touches the Run key, its settings live apart from the real ones.
         if (fake is null)
@@ -352,6 +359,7 @@ public partial class App : Application
                     }),
                 AppInfo.Version,
                 () => AutostartRegistry.IsBlocked(_log),
+                _icons,
                 _log);
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         }

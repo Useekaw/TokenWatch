@@ -69,6 +69,14 @@ public sealed record SettingsText(
     string Version,
     string TrayNumbers,
     string TrayNumbersHint,
+    string ColorScheme,
+    string ColorSchemeHint,
+    string Windows11,
+    string Gruvbox,
+    string Icons,
+    Func<string, string> IconsHint,
+    string OpenFolder,
+    string Trademarks,
     Func<SignInSource, string> Source)
 {
     private static readonly SettingsText German = new(
@@ -100,7 +108,7 @@ public sealed record SettingsText(
         Docked: "In die Taskleiste einbetten",
         DockedHint: "Aus: ein frei verschiebbares Fenster, das über allem liegt.",
         FiveHour: "5 h",
-        FiveHourHint: "Das kürzeste Fenster, bei Copilot der Monat. Alles aus: nur das Logo.",
+        FiveHourHint: "Das kürzeste Fenster, bei Copilot der Monat. Alles aus: nur das Icon.",
         Week: "Woche",
         WeekHint: "Das Wochenfenster, sofern es nicht schon als 5 h erscheint.",
         Pace: "Tempo",
@@ -138,6 +146,14 @@ public sealed record SettingsText(
         Version: "Version",
         TrayNumbers: "Zahlen im Tray",
         TrayNumbersHint: "Ein Icon mit dem Prozentwert je Tool. Aus: nur das Programm-Icon.",
+        ColorScheme: "Farbschema",
+        ColorSchemeHint: "Hell oder dunkel folgt Windows.",
+        Windows11: "Windows 11",
+        Gruvbox: "Gruvbox Material",
+        Icons: "Eigene Icons",
+        IconsHint: folder => $"Statt der Buchstaben zeigt TokenWatch claude, codex und copilot als .svg oder .png aus {folder}. SVG wird einfarbig in der Textfarbe gezeichnet. Wirkt nach einem Neustart.",
+        OpenFolder: "Ordner öffnen",
+        Trademarks: "TokenWatch ist ein unabhängiges Projekt und steht in keiner Verbindung zu Anthropic, OpenAI, GitHub oder Microsoft. Claude ist eine Marke von Anthropic, PBC. OpenAI und Codex sind Marken von OpenAI. GitHub und GitHub Copilot sind Marken von GitHub, Inc. Alle Marken gehören ihren Inhabern. TokenWatch liefert keine Logos dieser Marken mit.",
         Source: source => source switch
         {
             SignInSource.ClaudeFile => "Claude Code (~/.claude/.credentials.json)",
@@ -179,7 +195,7 @@ public sealed record SettingsText(
         Docked: "Embed in the taskbar",
         DockedHint: "Off: a window you can move freely, on top of everything.",
         FiveHour: "5h",
-        FiveHourHint: "The shortest window, the month for Copilot. All off: only the logo.",
+        FiveHourHint: "The shortest window, the month for Copilot. All off: only the icon.",
         Week: "Week",
         WeekHint: "The week window, unless it already shows as 5h.",
         Pace: "Pace",
@@ -217,6 +233,14 @@ public sealed record SettingsText(
         Version: "Version",
         TrayNumbers: "Numbers in the tray",
         TrayNumbersHint: "One icon with the percentage per tool. Off: only the program icon.",
+        ColorScheme: "Colour scheme",
+        ColorSchemeHint: "Light or dark follows Windows.",
+        Windows11: "Windows 11",
+        Gruvbox: "Gruvbox Material",
+        Icons: "Own icons",
+        IconsHint: folder => $"Instead of the letters, TokenWatch shows claude, codex and copilot as .svg or .png from {folder}. SVG is drawn in one colour, the text colour. Takes effect after a restart.",
+        OpenFolder: "Open folder",
+        Trademarks: "TokenWatch is an independent project and not affiliated with Anthropic, OpenAI, GitHub or Microsoft. Claude is a trademark of Anthropic, PBC. OpenAI and Codex are trademarks of OpenAI. GitHub and GitHub Copilot are trademarks of GitHub, Inc. All trademarks belong to their owners. TokenWatch ships no logos of these brands.",
         Source: source => source switch
         {
             SignInSource.ClaudeFile => "Claude Code (~/.claude/.credentials.json)",

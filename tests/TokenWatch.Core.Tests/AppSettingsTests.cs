@@ -433,4 +433,38 @@ public sealed class AppSettingsTests : IDisposable
         Assert.Empty(settings.DisabledTools());
         Assert.True(settings.IsEnabled(ToolId.Claude));
     }
+
+    [Fact]
+    public void Color_scheme_defaults_to_windows_11() =>
+        Assert.Equal(ColorScheme.Windows11, LoadFrom("""{ "PopoverPinned": true }""").ColorScheme);
+
+    [Fact]
+    public void Color_scheme_survives_a_round_trip()
+    {
+        var store = new SettingsStore(_paths);
+        var settings = new AppSettings { ColorScheme = ColorScheme.Gruvbox };
+
+        store.Save(settings);
+
+        Assert.Equal(settings, new SettingsStore(_paths).Load());
+    }
+
+    [Theory]
+    [InlineData("\"Solarized\"")]
+    [InlineData("7")]
+    [InlineData("null")]
+    public void Broken_color_scheme_falls_back_alone(string value)
+    {
+        var settings = LoadFrom($$"""{ "ColorScheme": {{value}}, "PopoverPinned": true }""");
+
+        Assert.Equal(ColorScheme.Windows11, settings.ColorScheme);
+        Assert.True(settings.PopoverPinned);
+    }
+
+    [Fact]
+    public void Icons_live_in_their_own_folder()
+    {
+        Assert.Equal(Path.Combine(_paths.Root, "icons"), _paths.Icons);
+        Assert.Equal(Path.Combine(_paths.Root, "icons", "copilot.svg"), _paths.Icon(ToolId.Copilot, "svg"));
+    }
 }

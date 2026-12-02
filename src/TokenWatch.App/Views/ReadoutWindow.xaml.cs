@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using TokenWatch.App.Platform;
+using TokenWatch.App.Theme;
 using TokenWatch.Core.Display;
 using TokenWatch.Core.Models;
 
@@ -13,30 +14,16 @@ public sealed record ReadoutLook(
     bool Docked,
     bool TaskbarIsLight,
     bool Monochrome,
-    ReadoutTextSize Size);
+    ReadoutTextSize Size,
+    ColorScheme Scheme);
 
 // One window per placement: docked it becomes a child of the taskbar, floating it is a small topmost tool window.
-// Colours follow the taskbar theme like the tray icons.
+// Colours follow the taskbar theme like the tray icons, in the tones of the colour scheme.
 public partial class ReadoutWindow : Window
 {
-    // The logo sits a little larger than the text, its marks have margins of their own.
-    private const double LogoGrow = 2;
+    // The mark sits a little larger than the text, icons have margins of their own.
+    private const double LogoGrow = 4;
     private const double WindowGap = 5;
-
-    private static readonly Brush Idle = Frozen(0xFF, 0x8E, 0x8E, 0x93);
-    private static readonly Brush Caution = Frozen(0xFF, 0xFF, 0x95, 0x00);
-    private static readonly Brush Alert = Frozen(0xFF, 0xFF, 0x3B, 0x30);
-    private static readonly Brush Under = Frozen(0xFF, 0x34, 0xC7, 0x59);
-    private static readonly Brush OnDarkBar = Frozen(0xFF, 0xF2, 0xF2, 0xF7);
-    private static readonly Brush OnLightBar = Frozen(0xFF, 0x1A, 0x1A, 0x1C);
-    private static readonly Brush SecondOnDarkBar = Frozen(0xA6, 0xF2, 0xF2, 0xF7);
-    private static readonly Brush SecondOnLightBar = Frozen(0xA6, 0x1A, 0x1A, 0x1C);
-    private static readonly Brush HoverOnDarkBar = Frozen(0x14, 0xFF, 0xFF, 0xFF);
-    private static readonly Brush HoverOnLightBar = Frozen(0x10, 0x00, 0x00, 0x00);
-    private static readonly Brush FloatingDark = Frozen(0xF2, 0x1C, 0x1C, 0x1E);
-    private static readonly Brush FloatingLight = Frozen(0xF2, 0xF3, 0xF3, 0xF3);
-    private static readonly Brush StrokeOnDark = Frozen(0x33, 0xFF, 0xFF, 0xFF);
-    private static readonly Brush StrokeOnLight = Frozen(0x1F, 0x00, 0x00, 0x00);
 
     // Alpha 1: invisible, but a layered window takes clicks only where a pixel is not fully transparent.
     private static readonly Brush HitArea = Frozen(0x01, 0x00, 0x00, 0x00);
@@ -94,12 +81,10 @@ public partial class ReadoutWindow : Window
     public void Render(ReadoutModel model, ReadoutLook look)
     {
         var size = FontSizeOf(look.Size);
-        var text = look.TaskbarIsLight ? OnLightBar : OnDarkBar;
-        var secondary = look.TaskbarIsLight ? SecondOnLightBar : SecondOnDarkBar;
-        var hover = look.TaskbarIsLight ? HoverOnLightBar : HoverOnDarkBar;
+        var palette = ReadoutPalette.For(look.Scheme, look.TaskbarIsLight);
 
-        Frame.Background = _docked ? HitArea : look.TaskbarIsLight ? FloatingLight : FloatingDark;
-        Frame.BorderBrush = _docked ? null : look.TaskbarIsLight ? StrokeOnLight : StrokeOnDark;
+        Frame.Background = _docked ? HitArea : palette.Floating;
+        Frame.BorderBrush = _docked ? null : palette.Stroke;
         Frame.BorderThickness = new Thickness(_docked ? 0 : 1);
         Frame.CornerRadius = new CornerRadius(_docked ? 0 : 8);
         Frame.Padding = new Thickness(_docked ? 0 : 2);
@@ -107,7 +92,7 @@ public partial class ReadoutWindow : Window
         Segments.Children.Clear();
         foreach (var segment in model.Segments)
         {
-            Segments.Children.Add(Segment(segment, look, size, text, secondary, hover));
+            Segments.Children.Add(Segment(segment, look, size, palette));
         }
 
         if (model.Overflow > 0)
@@ -117,7 +102,7 @@ public partial class ReadoutWindow : Window
                 Text = $"+{model.Overflow}",
                 FontFamily = Face,
                 FontSize = size - 1,
-                Foreground = secondary,
+                Foreground = palette.Secondary,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(4, 0, 6, 0),
             });
@@ -138,22 +123,21 @@ public partial class ReadoutWindow : Window
         return brush;
     }
 
-    private static Brush ToneBrush(ReadoutTone tone, Brush text) => tone switch
+    private static Brush ToneBrush(ReadoutTone tone, ReadoutPalette palette) => tone switch
     {
-        ReadoutTone.Idle => Idle,
-        ReadoutTone.Caution => Caution,
-        ReadoutTone.Alert => Alert,
-        _ => text,
+        ReadoutTone.Idle => palette.Idle,
+        ReadoutTone.Caution => palette.Caution,
+        ReadoutTone.Alert => palette.Alert,
+        _ => palette.Text,
     };
 
     private Border Segment(
         ReadoutSegment segment,
         ReadoutLook look,
         double size,
-        Brush text,
-        Brush secondary,
-        Brush hover)
+        ReadoutPalette palette)
     {
+        var secondary = palette.Secondary;
         var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         var logo = Logo.Of(segment.Tool, size + LogoGrow, secondary);
         logo.VerticalAlignment = VerticalAlignment.Center;
@@ -168,7 +152,7 @@ public partial class ReadoutWindow : Window
                 row.Children.Add(Text("·", size, secondary, FontWeights.Normal, new Thickness(WindowGap, 0, 0, 0)));
             }
 
-            var tone = ToneBrush(ReadoutDisplay.ToneOf(value.Danger, look.Monochrome), text);
+            var tone = ToneBrush(ReadoutDisplay.ToneOf(value.Danger, look.Monochrome), palette);
             row.Children.Add(Text(value.Value, size, tone, FontWeights.SemiBold, new Thickness(first ? 5 : WindowGap, 0, 0, 0)));
             first = false;
 
@@ -178,8 +162,8 @@ public partial class ReadoutWindow : Window
                     ? secondary
                     : value.Direction switch
                     {
-                        PaceDirection.Over => Caution,
-                        PaceDirection.Under => Under,
+                        PaceDirection.Over => palette.Caution,
+                        PaceDirection.Under => palette.Under,
                         _ => secondary,
                     };
                 row.Children.Add(Text(pace, size - 1.5, paceBrush, FontWeights.Normal, new Thickness(4, 0, 0, 0)));
@@ -201,7 +185,7 @@ public partial class ReadoutWindow : Window
             Tag = segment.Tool,
             ToolTip = segment.Tool.ToString(),
         };
-        border.MouseEnter += (_, _) => border.Background = hover;
+        border.MouseEnter += (_, _) => border.Background = palette.Hover;
         border.MouseLeave += (_, _) => border.Background = HitArea;
         return border;
     }

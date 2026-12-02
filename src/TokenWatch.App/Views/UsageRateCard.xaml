@@ -1,11 +1,11 @@
 <UserControl x:Class="TokenWatch.App.Views.UsageRateCard"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             Margin="0,0,0,12">
+             Margin="0,0,0,8">
     <Border Background="{DynamicResource CardFill}"
             BorderBrush="{DynamicResource CardStroke}"
             BorderThickness="1"
-            CornerRadius="14"
+            CornerRadius="{DynamicResource CardRadius}"
             Padding="11,10">
         <StackPanel>
             <Grid Margin="0,0,0,6">

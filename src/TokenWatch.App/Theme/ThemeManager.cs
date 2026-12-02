@@ -1,10 +1,12 @@
 using System.Windows;
 using System.Windows.Media;
 using Microsoft.Win32;
+using TokenWatch.Core.Display;
 
 namespace TokenWatch.App.Theme;
 
-// Follows Windows. Apps and taskbar are separate settings: the popover uses one, the tray icon the other.
+// Follows Windows for light or dark. Apps and taskbar are separate settings: the popover uses one, the tray icon the other.
+// The colour scheme picks the palette, one dictionary per scheme and brightness, see Theme/*.xaml.
 internal sealed class ThemeManager : IDisposable
 {
     private const string PersonalizeKey = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
@@ -15,13 +17,15 @@ internal sealed class ThemeManager : IDisposable
     private static readonly Color FallbackAccent = Color.FromRgb(0x0A, 0x84, 0xFF);
 
     private readonly Application _app;
+    private ColorScheme _scheme;
     private bool? _appsLight;
     private bool? _taskbarLight;
     private Color? _accent;
 
-    public ThemeManager(Application app)
+    public ThemeManager(Application app, ColorScheme scheme)
     {
         _app = app;
+        _scheme = scheme;
         Refresh();
         SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
     }
@@ -33,6 +37,18 @@ internal sealed class ThemeManager : IDisposable
     public bool AppsAreLight => _appsLight ?? false;
 
     public void Dispose() => SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
+
+    public void SetScheme(ColorScheme scheme)
+    {
+        if (scheme == _scheme)
+        {
+            return;
+        }
+
+        _scheme = scheme;
+        ApplyPalette(AppsAreLight);
+        Changed?.Invoke();
+    }
 
     private static bool ReadLight(string name)
     {
@@ -76,6 +92,13 @@ internal sealed class ThemeManager : IDisposable
         _app.Resources["OnSystemAccent"] = Frozen(luminance > 0.6 ? Colors.Black : Colors.White);
     }
 
+    // Replaced as a whole, a new Source on the loaded dictionary does not reach DynamicResource.
+    private void ApplyPalette(bool light) =>
+        _app.Resources.MergedDictionaries[0] = new ResourceDictionary
+        {
+            Source = new Uri($"Theme/{_scheme}{(light ? "Light" : "Dark")}.xaml", UriKind.Relative),
+        };
+
     private bool Refresh()
     {
         var apps = ReadLight("AppsUseLightTheme");
@@ -94,11 +117,7 @@ internal sealed class ThemeManager : IDisposable
 
         if (apps != _appsLight)
         {
-            // Replaced as a whole, a new Source on the loaded dictionary does not reach DynamicResource.
-            _app.Resources.MergedDictionaries[0] = new ResourceDictionary
-            {
-                Source = new Uri(apps ? "Theme/Light.xaml" : "Theme/Dark.xaml", UriKind.Relative),
-            };
+            ApplyPalette(apps);
         }
 
         _appsLight = apps;

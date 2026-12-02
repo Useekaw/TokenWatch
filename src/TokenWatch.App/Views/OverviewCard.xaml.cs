@@ -13,7 +13,7 @@ public partial class OverviewCard : UserControl
 {
     private const double LabelWidth = 70;
     private const double ValueWidth = 84;
-    private const double MarkSize = 14;
+    private const double MarkSize = 16;
 
     public OverviewCard()
     {
@@ -43,7 +43,7 @@ public partial class OverviewCard : UserControl
     }
 
     // Same colors as the tray icon: yellow for a missing sign-in like its warning, normal in the text color.
-    private static string DotKey(ProviderCard card) => card.NeedsSignIn
+    internal static string DotKey(ProviderCard card) => card.NeedsSignIn
         ? "StatusModerate"
         : card.Status switch
         {
@@ -82,7 +82,8 @@ public partial class OverviewCard : UserControl
         var value = new TextBlock
         {
             Text = window.Value,
-            Style = (Style)FindResource("SmallText"),
+            Style = (Style)FindResource("NumberText"),
+            FontSize = 11,
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
         };

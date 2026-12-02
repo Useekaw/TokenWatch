@@ -80,7 +80,8 @@ public partial class TokenUsageCard : UserControl
         var index = Table.RowDefinitions.Count;
 
         // Behind the cells and spanning all columns, so the whole row reacts to the mouse.
-        var target = new Border { CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, ToolTip = hint };
+        var target = new Border { Cursor = Cursors.Hand, ToolTip = hint };
+        target.SetResourceReference(Border.CornerRadiusProperty, "ControlRadius");
         target.SetResourceReference(Border.BackgroundProperty, row.Selected ? "Track" : "CardFill");
         target.MouseEnter += (_, _) => target.SetResourceReference(Border.BackgroundProperty, "Hover");
         target.MouseLeave += (_, _) => target.SetResourceReference(Border.BackgroundProperty, row.Selected ? "Track" : "CardFill");

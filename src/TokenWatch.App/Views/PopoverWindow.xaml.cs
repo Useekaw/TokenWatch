@@ -33,8 +33,9 @@ public partial class PopoverWindow : Window
 {
     private const double PanelWidth = 300;
     private const double ShadowMargin = 24;
-    private const double TabIcon = 15;
-    private const double SettingsIcon = 13;
+    private const double HeadIcon = 14;
+    private const double MarkSize = 18;
+    private const double DotSize = 6;
 
     // Below this the press stays a click, so cards and model rows keep working on a pinned popover.
     private const double DragThreshold = 4;
@@ -52,6 +53,7 @@ public partial class PopoverWindow : Window
     private readonly UsageFormatter _format;
     private readonly TokenUsageTable _tokens;
     private readonly Dictionary<ToolId, RadioButton> _tabs = [];
+    private readonly Dictionary<ToolId, System.Windows.Shapes.Ellipse> _dots = [];
     private readonly ForegroundWatcher _foreground;
     private readonly ResetSwitch _mute;
     private readonly ResetSwitch _hide;
@@ -109,10 +111,14 @@ public partial class PopoverWindow : Window
         _settings = store.Current;
         store.Changed += OnSettingsChanged;
 
-        Settings.Content = Logo.Icon("LogoSettings", SettingsIcon);
+        Mark.Content = Logo.Icon("IconApp", MarkSize);
+        Settings.Content = Logo.Icon("IconSettings", HeadIcon);
         Settings.ToolTip = _text.Settings;
         AutomationProperties.SetName(Settings, _text.Settings);
         Settings.Click += (_, _) => openSettings();
+        Pin.Content = Logo.Icon("IconPin", HeadIcon);
+        Pin.Click += (_, _) => TogglePin();
+        ShowPin();
         (_muteRow, _muteSwitch) = SwitchRow(_text.MuteUntilReset, _mute);
         (_hideRow, _hideSwitch) = SwitchRow(_text.HideUntilReset, _hide);
 
@@ -248,6 +254,7 @@ public partial class PopoverWindow : Window
     {
         var now = _clock.GetUtcNow();
         RenderTabs();
+        RenderDots(now);
 
         if (_selected is not { } tool)
         {
@@ -269,12 +276,12 @@ public partial class PopoverWindow : Window
 
     private void RenderTabs()
     {
-        // First and checked from the start, a later open keeps the last chosen tab.
+        // Last and checked from the start, a later open keeps the last chosen tab.
         if (_overviewTab is null)
         {
-            _overviewTab = Tab(Logo.Icon("LogoOverview", TabIcon), _text.Overview);
+            _overviewTab = Tab(new TextBlock { Text = _text.All }, _text.Overview);
             _overviewTab.Checked += (_, _) => Select(null);
-            Tabs.Children.Insert(0, _overviewTab);
+            Tabs.Children.Add(_overviewTab);
             _overviewTab.IsChecked = true;
         }
 
@@ -283,6 +290,7 @@ public partial class PopoverWindow : Window
         {
             Tabs.Children.Remove(_tabs[gone]);
             _tabs.Remove(gone);
+            _dots.Remove(gone);
             if (_selected == gone)
             {
                 _overviewTab.IsChecked = true;
@@ -291,22 +299,67 @@ public partial class PopoverWindow : Window
 
         foreach (var tool in _states.Keys.Order().Where(tool => !_tabs.ContainsKey(tool)))
         {
-            var tab = Tab(Logo.Of(tool, TabIcon), tool.ToString());
+            var dot = new System.Windows.Shapes.Ellipse
+            {
+                Width = DotSize,
+                Height = DotSize,
+                Margin = new Thickness(0, 1, 5, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            var label = new StackPanel { Orientation = Orientation.Horizontal };
+            label.Children.Add(dot);
+            label.Children.Add(new TextBlock { Text = tool.ToString(), VerticalAlignment = VerticalAlignment.Center });
+
+            var tab = Tab(label, tool.ToString());
             tab.Checked += (_, _) => Select(tool);
             _tabs[tool] = tab;
+            _dots[tool] = dot;
 
             // Tools keep their order when one comes back.
             var before = _tabs.Keys.Count(other => other < tool);
-            Tabs.Children.Insert(1 + before, tab);
+            Tabs.Children.Insert(before, tab);
         }
     }
 
-    private RadioButton Tab(FrameworkElement icon, string name)
+    // The tab strip is narrow, so the segments pad less than the settings choices.
+    private RadioButton Tab(FrameworkElement content, string name)
     {
-        var tab = new RadioButton { Content = icon, Style = (Style)FindResource("TabButton"), GroupName = "tools", ToolTip = name };
+        var tab = new RadioButton
+        {
+            Content = content,
+            Style = (Style)FindResource("TabButton"),
+            GroupName = "tools",
+            ToolTip = name,
+            Padding = new Thickness(4, 5, 4, 5),
+        };
         AutomationProperties.SetName(tab, name);
         return tab;
     }
+
+    // Each tab carries the status dot of its overview card, so a tool running hot shows from any tab.
+    private void RenderDots(DateTimeOffset now)
+    {
+        var cards = OverviewContent.Describe(_states, Options, now).Cards.ToDictionary(card => card.Tool);
+        foreach (var (tool, dot) in _dots)
+        {
+            dot.SetResourceReference(
+                System.Windows.Shapes.Shape.FillProperty,
+                cards.TryGetValue(tool, out var card) ? OverviewCard.DotKey(card) : "StatusIdle");
+        }
+    }
+
+    private void ShowPin()
+    {
+        var label = Pinned ? _text.Unpin : _text.Pin;
+        Pin.ToolTip = label;
+        AutomationProperties.SetName(Pin, label);
+        Pin.SetResourceReference(ForegroundProperty, Pinned ? "Accent" : "SecondaryText");
+    }
+
+    // The same switch as in the settings. Pinned while open, it stays where it is now.
+    private void TogglePin() => Save(Pinned
+        ? _settings with { PopoverPinned = false }
+        : _settings with { PopoverPinned = true, PopoverLeft = Left + ShadowMargin, PopoverBottom = PanelBottom() });
 
     // Checking the tab selects it through its event, unless it is already the checked one.
     private void SelectTab(ToolId tool)
@@ -360,11 +413,11 @@ public partial class PopoverWindow : Window
         var banner = new Border
         {
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(14),
             Padding = new Thickness(10, 9, 10, 9),
-            Margin = new Thickness(0, 0, 0, 12),
+            Margin = new Thickness(0, 0, 0, 8),
             Child = line,
         };
+        banner.SetResourceReference(Border.CornerRadiusProperty, "CardRadius");
         banner.SetResourceReference(Border.BackgroundProperty, "CardFill");
         banner.SetResourceReference(Border.BorderBrushProperty, "Accent");
         return banner;
@@ -388,11 +441,14 @@ public partial class PopoverWindow : Window
             });
         }
 
+        // The first window leads with a large value, the others follow smaller.
+        var hero = true;
         foreach (var meter in content.Cards)
         {
             var card = new LimitCard();
-            card.Show(meter);
+            card.Show(meter, hero);
             Body.Children.Add(card);
+            hero = false;
         }
 
         foreach (var meter in content.Rows)
@@ -472,6 +528,7 @@ public partial class PopoverWindow : Window
     {
         var pinning = settings.PopoverPinned && !_settings.PopoverPinned;
         _settings = settings;
+        ShowPin();
         if (!IsVisible)
         {
             return;

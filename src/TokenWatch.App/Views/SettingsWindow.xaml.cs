@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Numerics;
 using System.Windows;
@@ -33,6 +34,7 @@ public partial class SettingsWindow : Window
     private readonly SignIns _signIns;
     private readonly string _version;
     private readonly Func<bool> _autostartBlocked;
+    private readonly string _iconFolder;
     private readonly ILogger _log;
     private Func<UIElement>? _shown;
 
@@ -44,6 +46,7 @@ public partial class SettingsWindow : Window
         SignIns signIns,
         string version,
         Func<bool> autostartBlocked,
+        string iconFolder,
         ILogger log)
     {
         InitializeComponent();
@@ -55,6 +58,7 @@ public partial class SettingsWindow : Window
         _signIns = signIns;
         _version = version;
         _autostartBlocked = autostartBlocked;
+        _iconFolder = iconFolder;
         _log = log;
         Title = $"TokenWatch – {_text.Title}";
 
@@ -139,7 +143,14 @@ public partial class SettingsWindow : Window
                     Change(current => current with { StartWithWindows = on });
                     Refresh();
                 }))),
-            Wrapped($"{_text.Version} {_version}", "SmallText"));
+            Wrapped($"{_text.Version} {_version}", "SmallText"),
+            Spaced(Wrapped(_text.Trademarks, "SmallText")));
+    }
+
+    private static TextBlock Spaced(TextBlock text)
+    {
+        text.Margin = new Thickness(0, 8, 0, 0);
+        return text;
     }
 
     private UIElement Display()
@@ -149,6 +160,12 @@ public partial class SettingsWindow : Window
 
         return Body(
             _text.Display,
+            Group(
+                Row(_text.ColorScheme, _text.ColorSchemeHint, Choice(
+                    settings.ColorScheme,
+                    [(ColorScheme.Windows11, _text.Windows11), (ColorScheme.Gruvbox, _text.Gruvbox)],
+                    value => Change(current => current with { ColorScheme = value }))),
+                Row(_text.Icons, _text.IconsHint(_iconFolder), PushButton(_text.OpenFolder, OpenIconFolder))),
             Group(Row(_text.TrayNumbers, _text.TrayNumbersHint, Switch(
                 settings.TrayNumbers,
                 value => Change(current => current with { TrayNumbers = value })))),
@@ -185,6 +202,20 @@ public partial class SettingsWindow : Window
                     settings.ReadoutTextSize,
                     [(ReadoutTextSize.Small, _text.Small), (ReadoutTextSize.Normal, _text.Normal), (ReadoutTextSize.Large, _text.Large)],
                     value => Change(current => current with { ReadoutTextSize = value })), on)));
+    }
+
+    // Created on demand, so the user finds where the files go.
+    private void OpenIconFolder()
+    {
+        try
+        {
+            Directory.CreateDirectory(_iconFolder);
+            Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { _iconFolder }, UseShellExecute = false })?.Dispose();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            _log.LogWarning("Icon folder not opened: {Error}", LogSafety.Describe(exception));
+        }
     }
 
     // Monday first, as the flags. The last day left stays locked, without one no time would pass.
@@ -227,7 +258,7 @@ public partial class SettingsWindow : Window
         }
 
         return Themed(
-            new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(2), Child = days },
+            Themed(new Border { Padding = new Thickness(2), Child = days }, Border.CornerRadiusProperty, "CardRadius"),
             Border.BackgroundProperty,
             "Track");
     }
@@ -419,12 +450,12 @@ public partial class SettingsWindow : Window
         var group = new Border
         {
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(12),
             Padding = new Thickness(14, 0, 14, 0),
             Margin = new Thickness(0, 0, 0, 16),
             Child = stack,
         };
         Themed(group, Border.BackgroundProperty, "CardFill");
+        Themed(group, Border.CornerRadiusProperty, "CardRadius");
         return Themed(group, Border.BorderBrushProperty, "CardStroke");
     }
 
@@ -514,7 +545,7 @@ public partial class SettingsWindow : Window
         }
 
         return Themed(
-            new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(2), Child = segments },
+            Themed(new Border { Padding = new Thickness(2), Child = segments }, Border.CornerRadiusProperty, "CardRadius"),
             Border.BackgroundProperty,
             "Track");
     }

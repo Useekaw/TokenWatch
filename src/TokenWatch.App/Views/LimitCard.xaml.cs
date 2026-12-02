@@ -8,16 +8,28 @@ namespace TokenWatch.App.Views;
 
 public partial class LimitCard : UserControl
 {
+    private const double HeroValue = 30;
+    private const double PlainValue = 20;
+    private const double HeroBar = 8;
+    private const double SmallBar = 6;
+    private const double MarkOverhang = 6;
+
     private double _fill;
     private double? _pace;
 
     public LimitCard() => InitializeComponent();
 
-    public void Show(MeterDisplay meter)
+    // The hero is the first card of a tab: larger value and bar.
+    public void Show(MeterDisplay meter, bool hero = false)
     {
         var band = ResourceKeyFor(PopoverContent.BandOf(meter.UsedPercent));
-        Icon.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, band);
         Fill.SetResourceReference(Border.BackgroundProperty, band);
+
+        var bar = hero ? HeroBar : SmallBar;
+        Track.Height = Fill.Height = bar;
+        Track.CornerRadius = Fill.CornerRadius = new CornerRadius(bar / 2);
+        Bar.Height = PaceMark.Height = bar + MarkOverhang;
+        Value.FontSize = hero ? HeroValue : PlainValue;
 
         Title.Text = meter.Label;
         Value.Text = meter.Value;
@@ -47,15 +59,24 @@ public partial class LimitCard : UserControl
         line.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    // Over pace sits on a tinted chip, under pace stays plain text.
     private void ShowDelta(PaceDelta delta)
     {
-        Delta.Visibility = delta.Arrow is null ? Visibility.Collapsed : Visibility.Visible;
+        DeltaChip.Visibility = delta.Arrow is null ? Visibility.Collapsed : Visibility.Visible;
         Delta.Text = delta.Arrow is null
             ? null
-            : $"{delta.Arrow}{Math.Round(delta.Points, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture)}";
-        Delta.SetResourceReference(
-            TextBlock.ForegroundProperty,
-            delta.Direction == PaceDirection.Over ? "StatusHigh" : "StatusLow");
+            : $"{delta.Arrow} {Math.Round(delta.Points, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture)}";
+
+        var over = delta.Direction == PaceDirection.Over;
+        Delta.SetResourceReference(TextBlock.ForegroundProperty, over ? "StatusHighText" : "StatusLowText");
+        if (over)
+        {
+            DeltaChip.SetResourceReference(Border.BackgroundProperty, "StatusHighSoft");
+        }
+        else
+        {
+            DeltaChip.Background = null;
+        }
     }
 
     private void OnBarSized(object sender, SizeChangedEventArgs e) => LayoutBar();

@@ -47,3 +47,16 @@ Unblock-File .\TokenWatch-1.0.0-win-x64.zip
 ```
 
 Ist Smart App Control aktiv, startet eine unsignierte Exe gar nicht.
+
+## Eigene Icons
+
+TokenWatch liefert keine Logos der Tools mit, sondern zeigt die Buchstaben `Cl`, `Cx` und `Cp`. Eigene Icons kommen als `claude`, `codex` und `copilot` mit Endung `.svg` oder `.png` nach `%APPDATA%\TokenWatch\icons`; „Einstellungen → Anzeige → Ordner öffnen“ legt den Ordner an. Die App liest sie beim Start.
+
+- SVG wird einfarbig in der Textfarbe gezeichnet. Es braucht eine `viewBox` und gefüllte `path`-Elemente, wie die Dateien von [Simple Icons](https://simpleicons.org). Höchstens 256 KB.
+- PNG erscheint in seinen eigenen Farben, höchstens 1 MB.
+
+Ob du ein Logo verwenden darfst, regeln die Markenrichtlinien des jeweiligen Herstellers.
+
+## Marken
+
+TokenWatch ist ein unabhängiges Projekt und steht in keiner Verbindung zu Anthropic, OpenAI, GitHub oder Microsoft und wird von diesen weder unterstützt noch gesponsert. Claude ist eine Marke von Anthropic, PBC. OpenAI und Codex sind Marken von OpenAI. GitHub und GitHub Copilot sind Marken von GitHub, Inc. Microsoft und Windows sind Marken der Microsoft-Unternehmensgruppe. Alle Marken gehören ihren jeweiligen Inhabern.
