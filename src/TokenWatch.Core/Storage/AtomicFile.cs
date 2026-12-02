@@ -49,15 +49,21 @@ public static class AtomicFile
 
     private static void MoveOver(string source, string target) => File.Move(source, target, overwrite: true);
 
-    // Virus scanners and indexers can hold the target for a moment on Windows.
-    private static void MoveWithRetry(string source, string target, Action<string, string> move)
+    // Virus scanners and indexers can hold a file for a moment on Windows.
+    private static void MoveWithRetry(string source, string target, Action<string, string> move) =>
+        WithRetry(() =>
+        {
+            move(source, target);
+            return true;
+        });
+
+    public static T WithRetry<T>(Func<T> action)
     {
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                move(source, target);
-                return;
+                return action();
             }
             catch (Exception exception) when (
                 attempt < MoveAttempts && exception is IOException or UnauthorizedAccessException)

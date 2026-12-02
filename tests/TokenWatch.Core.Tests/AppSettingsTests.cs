@@ -31,6 +31,31 @@ public sealed class AppSettingsTests : IDisposable
     }
 
     [Fact]
+    public void Unreadable_file_is_not_overwritten_but_the_change_holds()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        Directory.CreateDirectory(_paths.Root);
+        File.WriteAllText(_paths.Settings, "{ \"PopoverPinned\": true }");
+        File.SetUnixFileMode(_paths.Settings, UnixFileMode.None);
+        var store = new SettingsStore(_paths);
+        AppSettings? seen = null;
+        store.Changed += settings => seen = settings;
+        var changed = new AppSettings { HotkeyEnabled = true };
+
+        Assert.Equal(new AppSettings(), store.Current);
+        store.Save(changed);
+
+        Assert.Equal(changed, store.Current);
+        Assert.Equal(changed, seen);
+        File.SetUnixFileMode(_paths.Settings, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        Assert.Equal("{ \"PopoverPinned\": true }", File.ReadAllText(_paths.Settings));
+    }
+
+    [Fact]
     public void Broken_file_gives_the_defaults_and_keeps_a_copy()
     {
         Directory.CreateDirectory(_paths.Root);

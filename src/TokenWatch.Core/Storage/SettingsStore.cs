@@ -113,13 +113,17 @@ public enum LegacyReadoutMode
 public sealed class SettingsStore(StoragePaths paths)
 {
     private AppSettings? _current;
+    private bool _unreadable;
 
     public event Action<AppSettings>? Changed;
 
     public AppSettings Current => _current ??= Load();
 
-    public AppSettings Load() =>
-        _current = (JsonFile.ReadFields<AppSettings>(paths.Settings) ?? new AppSettings()).Migrated();
+    public AppSettings Load()
+    {
+        var stored = JsonFile.ReadFields<AppSettings>(paths.Settings, out _unreadable);
+        return _current = (stored ?? new AppSettings()).Migrated();
+    }
 
     public void Save(AppSettings settings)
     {
@@ -127,7 +131,11 @@ public sealed class SettingsStore(StoragePaths paths)
 
         try
         {
-            JsonFile.Write(paths.Settings, settings);
+            // An unreadable file may hold the real settings, so it is not overwritten with defaults.
+            if (!_unreadable)
+            {
+                JsonFile.Write(paths.Settings, settings);
+            }
         }
         finally
         {

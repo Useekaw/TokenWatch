@@ -92,6 +92,55 @@ public sealed class AtomicFileTests : IDisposable
         Assert.Equal("neu", File.ReadAllText(Target));
     }
 
+    [Theory]
+    [InlineData(typeof(IOException))]
+    [InlineData(typeof(UnauthorizedAccessException))]
+    public void WithRetry_returns_the_value_after_two_failures(Type failure)
+    {
+        var calls = 0;
+
+        var result = AtomicFile.WithRetry(() =>
+        {
+            if (++calls <= 2)
+            {
+                throw (Exception)Activator.CreateInstance(failure)!;
+            }
+
+            return "ok";
+        });
+
+        Assert.Equal("ok", result);
+        Assert.Equal(3, calls);
+    }
+
+    [Fact]
+    public void WithRetry_gives_up_after_four_attempts()
+    {
+        var calls = 0;
+
+        Assert.Throws<IOException>(() => AtomicFile.WithRetry<int>(() =>
+        {
+            calls++;
+            throw new IOException();
+        }));
+
+        Assert.Equal(4, calls);
+    }
+
+    [Fact]
+    public void WithRetry_does_not_retry_other_exceptions()
+    {
+        var calls = 0;
+
+        Assert.Throws<InvalidOperationException>(() => AtomicFile.WithRetry<int>(() =>
+        {
+            calls++;
+            throw new InvalidOperationException();
+        }));
+
+        Assert.Equal(1, calls);
+    }
+
     [Fact]
     public void Temp_file_that_cannot_be_deleted_does_not_fail_the_write()
     {

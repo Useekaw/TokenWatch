@@ -14,8 +14,13 @@ internal static class JsonFile
         Converters = { new JsonStringEnumConverter() },
     };
 
-    public static T? Read<T>(string path)
+    public static T? Read<T>(string path) => Read<T>(path, out _);
+
+    // Unreadable means the file exists but could not be read even after retries. Callers that would
+    // later save over it must not treat that like a missing or corrupt file.
+    public static T? Read<T>(string path, out bool unreadable)
     {
+        unreadable = false;
         if (!File.Exists(path))
         {
             return default;
@@ -23,8 +28,11 @@ internal static class JsonFile
 
         try
         {
-            using var stream = Open(path);
-            return JsonSerializer.Deserialize<T>(stream, Options);
+            return AtomicFile.WithRetry(() =>
+            {
+                using var stream = Open(path);
+                return JsonSerializer.Deserialize<T>(stream, Options);
+            });
         }
         catch (JsonException)
         {
@@ -33,14 +41,18 @@ internal static class JsonFile
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
+            unreadable = true;
             return default;
         }
     }
 
     // Drops each field that does not fit its property, so one bad value does not cost the others.
     // Only a file that is no JSON object at all counts as corrupt.
-    public static T? ReadFields<T>(string path)
+    public static T? ReadFields<T>(string path) => ReadFields<T>(path, out _);
+
+    public static T? ReadFields<T>(string path, out bool unreadable)
     {
+        unreadable = false;
         if (!File.Exists(path))
         {
             return default;
@@ -49,8 +61,11 @@ internal static class JsonFile
         JsonNode? root;
         try
         {
-            using var stream = Open(path);
-            root = JsonNode.Parse(stream);
+            root = AtomicFile.WithRetry(() =>
+            {
+                using var stream = Open(path);
+                return JsonNode.Parse(stream);
+            });
         }
         catch (JsonException)
         {
@@ -59,6 +74,7 @@ internal static class JsonFile
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
+            unreadable = true;
             return default;
         }
 

@@ -21,6 +21,8 @@ public sealed class UsageHistory
     private readonly TimeZoneInfo _timeZone;
     private readonly List<RatePoint> _ratePoints;
     private readonly List<DailyUsageEntry> _days;
+    private readonly bool _rateUnreadable;
+    private readonly bool _dailyUnreadable;
     private DateTimeOffset? _lastSave;
     private bool _dirty;
 
@@ -29,8 +31,8 @@ public sealed class UsageHistory
         _ratePath = paths.History(tool);
         _dailyPath = paths.Daily(tool);
         _timeZone = timeZone;
-        _ratePoints = JsonFile.Read<List<RatePoint>>(_ratePath) ?? [];
-        _days = JsonFile.Read<List<DailyUsageEntry>>(_dailyPath) ?? [];
+        _ratePoints = JsonFile.Read<List<RatePoint>>(_ratePath, out _rateUnreadable) ?? [];
+        _days = JsonFile.Read<List<DailyUsageEntry>>(_dailyPath, out _dailyUnreadable) ?? [];
     }
 
     public IReadOnlyList<RatePoint> RatePoints => _ratePoints;
@@ -146,8 +148,17 @@ public sealed class UsageHistory
     {
         try
         {
-            JsonFile.Write(_ratePath, _ratePoints);
-            JsonFile.Write(_dailyPath, _days);
+            // A file that could not be read may hold real data, it stays untouched for this run.
+            if (!_rateUnreadable)
+            {
+                JsonFile.Write(_ratePath, _ratePoints);
+            }
+
+            if (!_dailyUnreadable)
+            {
+                JsonFile.Write(_dailyPath, _days);
+            }
+
             _dirty = false;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)

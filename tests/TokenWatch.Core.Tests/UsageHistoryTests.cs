@@ -493,6 +493,32 @@ public sealed class UsageHistoryTests : IDisposable
     }
 
     [Fact]
+    public void Unreadable_files_are_not_overwritten()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var rate = _paths.History(ToolId.Claude);
+        var daily = _paths.Daily(ToolId.Claude);
+        File.WriteAllText(rate, "[]");
+        File.WriteAllText(daily, "[]");
+        File.SetUnixFileMode(rate, UnixFileMode.None);
+        File.SetUnixFileMode(daily, UnixFileMode.None);
+        var history = History();
+
+        history.Record(Paced(Now), Now);
+        history.Flush();
+
+        Assert.Single(history.RatePoints);
+        File.SetUnixFileMode(rate, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        File.SetUnixFileMode(daily, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        Assert.Equal("[]", File.ReadAllText(rate));
+        Assert.Equal("[]", File.ReadAllText(daily));
+    }
+
+    [Fact]
     public void Broken_rate_file_is_kept_as_corrupt_copy()
     {
         File.WriteAllText(_paths.History(ToolId.Claude), "{ kaputt");
