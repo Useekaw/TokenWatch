@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.Extensions.Logging;
+using TokenWatch.Core.Logging;
 using TokenWatch.Core.Pricing;
 using TokenWatch.Core.Providers;
 using TokenWatch.Core.Storage;
@@ -15,6 +17,7 @@ public sealed class ClaudeLogScanner
     public static readonly TimeSpan Interval = TimeSpan.FromMinutes(5);
 
     private const int KeyLength = 16;
+    private const string SaveKey = "save:claude-parse-cache";
 
     // Sits safely above Claude Code's 30-day log retention.
     private static readonly TimeSpan KeyRetention = TimeSpan.FromDays(45);
@@ -36,7 +39,7 @@ public sealed class ClaudeLogScanner
     public ClaudeLogScanner(ProviderContext context)
     {
         _context = context;
-        var stored = JsonFile.Read<ParseCache>(context.Paths.ClaudeParseCache);
+        var stored = JsonFile.Read<ParseCache>(context.Paths.ClaudeParseCache, context.Log);
         _cache = stored?.SchemaVersion == SchemaVersion ? stored : new ParseCache(SchemaVersion, []);
         _seen = _cache.Files.Values.SelectMany(file => file.Keys).ToHashSet();
         _days = Merge(_cache);
@@ -164,11 +167,25 @@ public sealed class ClaudeLogScanner
 
             file.ModifiedUtc = modified;
             file.Length = length;
+            if (FailureMemory.End(_context.Log, ScanKey(path)))
+            {
+                _context.Log.LogInformation("Claude: log {File} readable again", Path.GetFileName(path));
+            }
+
             return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // The offset follows each line, the next scan continues behind the last booked one.
+            // The scan repeats every few minutes, so a file that stays locked is logged once.
+            if (FailureMemory.Begin(_context.Log, ScanKey(path)))
+            {
+                _context.Log.LogWarning(
+                    "Claude: log {File} not readable, retried next scan: {Error}",
+                    Path.GetFileName(path),
+                    LogSafety.Describe(exception));
+            }
+
             return _cache.Files.ContainsKey(path);
         }
     }
@@ -277,13 +294,26 @@ public sealed class ClaudeLogScanner
     {
         try
         {
-            JsonFile.Write(_context.Paths.ClaudeParseCache, _cache);
+            JsonFile.Write(_context.Paths.ClaudeParseCache, _cache, _context.Log);
+            if (FailureMemory.End(_context.Log, SaveKey))
+            {
+                _context.Log.LogInformation("{File} saved again", Path.GetFileName(_context.Paths.ClaudeParseCache));
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             // Values stay in memory and the next change writes them again.
+            if (FailureMemory.Begin(_context.Log, SaveKey))
+            {
+                _context.Log.LogWarning(
+                    "{File} not saved, will retry with the next change: {Error}",
+                    Path.GetFileName(_context.Paths.ClaudeParseCache),
+                    LogSafety.Describe(exception));
+            }
         }
     }
+
+    private static string ScanKey(string path) => "scan:" + Path.GetFileName(path);
 
     internal sealed record ParseCache(int SchemaVersion, Dictionary<string, CachedFile> Files);
 

@@ -35,7 +35,7 @@ public sealed class ClaudeProvider(Language language = Language.German) : IUsage
         }
 
         var now = context.Clock.GetUtcNow();
-        var gate = new ClaudeTokenGate(context.Paths);
+        var gate = new ClaudeTokenGate(context.Paths, context.Log);
 
         if (credentials.IsExpired(now) || gate.IsBlocked(credentials.AccessToken, now))
         {
@@ -66,10 +66,15 @@ public sealed class ClaudeProvider(Language language = Language.German) : IUsage
                 return RefreshOutcome.Failed(_text.ServerError(((int)response.StatusCode).ToString()));
             }
 
-            var meters = ClaudeUsagePayload.Parse(await response.Content.ReadAsStringAsync(ct), language);
-            return meters is null
-                ? RefreshOutcome.Failed(_text.ResponseUnreadable)
-                : ToOutcome(meters, credentials.Plan, now, previous);
+            var json = await response.Content.ReadAsStringAsync(ct);
+            var meters = ClaudeUsagePayload.Parse(json, language);
+            if (meters is null)
+            {
+                context.Log.LogWarning("Claude: usage response unreadable: {Skeleton}", LogSafety.Skeleton(json));
+                return RefreshOutcome.Failed(_text.ResponseUnreadable);
+            }
+
+            return ToOutcome(meters, credentials.Plan, now, previous);
         }
         catch (Exception exception) when (
             exception is HttpRequestException || (exception is OperationCanceledException && !ct.IsCancellationRequested))

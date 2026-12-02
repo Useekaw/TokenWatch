@@ -33,7 +33,7 @@ public sealed class CodexProvider(
     public bool IsConfigured(ProviderContext context)
     {
         var home = CodexHome.Of(context);
-        return File.Exists(CodexHome.AuthFile(home)) || CodexHome.UsesSecureStore(home);
+        return File.Exists(CodexHome.AuthFile(home)) || CodexHome.UsesSecureStore(home, context.Log);
     }
 
     public async Task<RefreshOutcome> RefreshAsync(
@@ -42,19 +42,19 @@ public sealed class CodexProvider(
         CancellationToken ct)
     {
         var home = CodexHome.Of(context);
-        var credentials = CodexCredentials.Read(home);
+        var credentials = CodexCredentials.Read(home, context.Log);
         context.Log.LogDebug(
             "Codex: auth.json {AuthFile}, token {Token}, secure store {SecureStore}",
             File.Exists(CodexHome.AuthFile(home)),
             credentials is not null,
-            CodexHome.UsesSecureStore(home));
+            CodexHome.UsesSecureStore(home, context.Log));
 
         if (credentials is not null)
         {
             return await ReadFromServiceAsync(context, home, credentials, previous, ct);
         }
 
-        if (CodexHome.UsesSecureStore(home))
+        if (CodexHome.UsesSecureStore(home, context.Log))
         {
             return await ReadThroughCodexAsync(context, home, previous, ct);
         }
@@ -72,7 +72,7 @@ public sealed class CodexProvider(
         var now = context.Clock.GetUtcNow();
 
         // A rejected token stays rejected until the sign-in files change, no need to ask again each minute.
-        if (_gate.Replay(home, CodexHome.Fingerprint(home), now) is { Refusal.Kind: RefreshOutcomeKind.NeedsCredential } replay)
+        if (_gate.Replay(home, CodexHome.Fingerprint(home, context.Log), now) is { Refusal.Kind: RefreshOutcomeKind.NeedsCredential } replay)
         {
             context.Log.LogWarning("Codex: sign-in refused since {At:O}, no request sent", replay.At);
             return replay.Refusal;
@@ -128,7 +128,7 @@ public sealed class CodexProvider(
         string? missingMessage = null)
     {
         var now = context.Clock.GetUtcNow();
-        var fingerprint = CodexHome.Fingerprint(home);
+        var fingerprint = CodexHome.Fingerprint(home, context.Log);
 
         if (_gate.Replay(home, fingerprint, now) is { } replay)
         {
@@ -143,7 +143,7 @@ public sealed class CodexProvider(
         if (executable is null)
         {
             context.Log.LogWarning("Codex: no executable found");
-            return Remember(RefreshOutcome.NeedsCredential(missingMessage ?? _text.CodexNotFound), home, now);
+            return Remember(RefreshOutcome.NeedsCredential(missingMessage ?? _text.CodexNotFound), context, home, now);
         }
 
         if (Interlocked.Exchange(ref _reading, 1) == 1)
@@ -166,7 +166,7 @@ public sealed class CodexProvider(
                 or InvalidOperationException or JsonException or UnauthorizedAccessException)
         {
             context.Log.LogWarning("Codex: app-server read failed: {Error}", LogSafety.Describe(exception));
-            return Remember(RefreshOutcome.Failed(_text.CodexReadFailed), home, now);
+            return Remember(RefreshOutcome.Failed(_text.CodexReadFailed), context, home, now);
         }
         finally
         {
@@ -181,7 +181,7 @@ public sealed class CodexProvider(
         DateTimeOffset now,
         ProviderUsageSnapshot? previous)
     {
-        var fingerprint = CodexHome.Fingerprint(home);
+        var fingerprint = CodexHome.Fingerprint(home, context.Log);
 
         if (reading.LimitsJson is { } json && CodexUsagePayload.ParseRpc(json, reading.Plan, language) is { } usage)
         {
@@ -199,12 +199,12 @@ public sealed class CodexProvider(
         }
 
         context.Log.LogWarning("Codex: app-server gave no usable limits");
-        return Remember(RefreshOutcome.Failed(_text.CodexReadFailed), home, now);
+        return Remember(RefreshOutcome.Failed(_text.CodexReadFailed), context, home, now);
     }
 
-    private RefreshOutcome Remember(RefreshOutcome refusal, string home, DateTimeOffset now)
+    private RefreshOutcome Remember(RefreshOutcome refusal, ProviderContext context, string home, DateTimeOffset now)
     {
-        _gate.Refused(home, CodexHome.Fingerprint(home), now, refusal);
+        _gate.Refused(home, CodexHome.Fingerprint(home, context.Log), now, refusal);
         return refusal;
     }
 

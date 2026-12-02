@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using TokenWatch.Core.Models;
 using TokenWatch.Core.Storage;
 
@@ -57,13 +59,14 @@ public sealed class ThresholdNotice
     public DateTimeOffset? BelowSince { get; set; }
 }
 
-public sealed class ThresholdStore(StoragePaths paths)
+public sealed class ThresholdStore(StoragePaths paths, ILogger? log = null)
 {
+    private readonly ILogger _log = log ?? NullLogger.Instance;
     private string? _written;
 
     public NoticeState Load()
     {
-        var state = JsonFile.Read<NoticeState>(paths.Thresholds) ?? new NoticeState();
+        var state = JsonFile.Read<NoticeState>(paths.Thresholds, _log) ?? new NoticeState();
         _written = File.Exists(paths.Thresholds) ? JsonFile.Serialize(state) : null;
         return state;
     }
@@ -77,7 +80,7 @@ public sealed class ThresholdStore(StoragePaths paths)
             return;
         }
 
-        JsonFile.Write(paths.Thresholds, state);
+        JsonFile.Write(paths.Thresholds, state, _log);
         _written = json;
     }
 }

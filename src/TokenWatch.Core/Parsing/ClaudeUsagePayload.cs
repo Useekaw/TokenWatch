@@ -48,6 +48,7 @@ public static class ClaudeUsagePayload
         }
         catch (JsonException)
         {
+            // Static parser without a logger, ClaudeProvider logs the skeleton when this returns null.
             return null;
         }
     }

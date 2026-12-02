@@ -26,6 +26,8 @@ public static class ClaudeLogParser
         }
         catch (JsonException)
         {
+            // No log on purpose: this runs for every line of every Claude log file, and a half-written
+            // last line is normal. The scanner skips such a line without noise.
             return null;
         }
     }

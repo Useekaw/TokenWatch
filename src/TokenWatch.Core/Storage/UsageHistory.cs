@@ -1,4 +1,7 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using TokenWatch.Core.Display;
+using TokenWatch.Core.Logging;
 using TokenWatch.Core.Models;
 
 namespace TokenWatch.Core.Storage;
@@ -14,6 +17,7 @@ public sealed class UsageHistory
     private static readonly TimeSpan RateSpan = TimeSpan.FromHours(5);
     private static readonly TimeSpan SaveSpacing = TimeSpan.FromMinutes(1);
 
+    private readonly ILogger _log;
     private readonly string _ratePath;
     private readonly string _dailyPath;
     private readonly TimeZoneInfo _timeZone;
@@ -24,13 +28,14 @@ public sealed class UsageHistory
     private DateTimeOffset? _lastSave;
     private bool _dirty;
 
-    public UsageHistory(ToolId tool, StoragePaths paths, TimeZoneInfo timeZone)
+    public UsageHistory(ToolId tool, StoragePaths paths, TimeZoneInfo timeZone, ILogger? log = null)
     {
+        _log = log ?? NullLogger.Instance;
         _ratePath = paths.History(tool);
         _dailyPath = paths.Daily(tool);
         _timeZone = timeZone;
-        _ratePoints = JsonFile.Read<List<RatePoint>>(_ratePath, out _rateUnreadable) ?? [];
-        _days = JsonFile.Read<List<DailyUsageEntry>>(_dailyPath, out _dailyUnreadable) ?? [];
+        _ratePoints = JsonFile.Read<List<RatePoint>>(_ratePath, _log, out _rateUnreadable) ?? [];
+        _days = JsonFile.Read<List<DailyUsageEntry>>(_dailyPath, _log, out _dailyUnreadable) ?? [];
     }
 
     public IReadOnlyList<RatePoint> RatePoints => _ratePoints;
@@ -137,6 +142,8 @@ public sealed class UsageHistory
         return day.LastPercent >= MinLastForDrop && day.LastPercent - used > MinDrop;
     }
 
+    private string SaveKey => "save:" + Path.GetFileName(_ratePath);
+
     private void Save()
     {
         try
@@ -144,19 +151,31 @@ public sealed class UsageHistory
             // A file that could not be read may hold real data, it stays untouched for this run.
             if (!_rateUnreadable)
             {
-                JsonFile.Write(_ratePath, _ratePoints);
+                JsonFile.Write(_ratePath, _ratePoints, _log);
             }
 
             if (!_dailyUnreadable)
             {
-                JsonFile.Write(_dailyPath, _days);
+                JsonFile.Write(_dailyPath, _days, _log);
             }
 
             _dirty = false;
+            if (FailureMemory.End(_log, SaveKey))
+            {
+                _log.LogInformation("{File}: history saved again", Path.GetFileName(_ratePath));
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // Stays dirty, so the next save or the flush on exit tries again.
+            // Stays dirty, so the next save or the flush on exit tries again. The retry comes about once
+            // a minute, so only the first failure of a series is logged.
+            if (FailureMemory.Begin(_log, SaveKey))
+            {
+                _log.LogWarning(
+                    "{File}: history not saved, will retry: {Error}",
+                    Path.GetFileName(_ratePath),
+                    LogSafety.Describe(exception));
+            }
         }
     }
 }

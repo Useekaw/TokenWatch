@@ -82,14 +82,16 @@ public partial class App : Application
         WatchFailures();
         _log.LogInformation("App started, fake mode: {Fake}", fake ?? "off");
 
+        var storageLog = _logs.CreateLogger("TokenWatch.Storage");
+
         // The language is read once, the settings window says a change needs a restart.
-        _settings = new SettingsStore(paths);
+        _settings = new SettingsStore(paths, storageLog);
         var settings = _settings;
         _options = new DisplayOptions(settings.Current.Language, TimeZoneInfo.Local)
         {
             WorkWeek = settings.Current.WorkWeek(TimeZoneInfo.Local),
         };
-        _notifier = new Notifier(new ThresholdStore(paths), _options.Language, _log);
+        _notifier = new Notifier(new ThresholdStore(paths, storageLog), _options.Language, _log);
 
         _http = new HttpClient(new SocketsHttpHandler
         {
@@ -109,18 +111,18 @@ public partial class App : Application
         {
             // Before the history loads, so the charts start from the seeded files.
             // Same zone as the scanner, so seeded logs and days land on the same dates.
-            FakeData.Seed(paths, _clock.GetUtcNow(), _clock.LocalTimeZone);
+            FakeData.Seed(paths, _clock.GetUtcNow(), _clock.LocalTimeZone, storageLog);
         }
 
         _scanner = new ClaudeLogScanner(fake is null ? context : FakeData.ScannerContext(context));
         var providers = Providers(fake);
         _copilot = providers.OfType<CopilotProvider>().FirstOrDefault()?.Credentials
             ?? new CopilotCredentials(new GhCli(), Environment.GetEnvironmentVariable);
-        _coordinator = new UsageCoordinator(providers, context, new SnapshotCache(paths), _options.Language);
+        _coordinator = new UsageCoordinator(providers, context, new SnapshotCache(paths, storageLog), _options.Language);
         _coordinator.SetDisabled(settings.Current.DisabledTools());
         foreach (var provider in providers)
         {
-            _history[provider.Id] = new UsageHistory(provider.Id, paths, _options.TimeZone);
+            _history[provider.Id] = new UsageHistory(provider.Id, paths, _options.TimeZone, storageLog);
         }
 
         _theme = new ThemeManager(this);
@@ -128,7 +130,7 @@ public partial class App : Application
         var coordinator = _coordinator;
         var scanner = _scanner;
         var notifier = _notifier;
-        var holds = _holds = new ReadoutHolds(paths);
+        var holds = _holds = new ReadoutHolds(paths, storageLog);
         _popover = new PopoverWindow(
             _options,
             settings,
@@ -349,7 +351,7 @@ public partial class App : Application
                         _coordinator?.Wake();
                     }),
                 AppInfo.Version,
-                AutostartRegistry.IsBlocked,
+                () => AutostartRegistry.IsBlocked(_log),
                 _log);
             _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         }
@@ -406,6 +408,7 @@ public partial class App : Application
         catch (OperationCanceledException)
         {
             // Shutting down.
+            _log.LogDebug("Log scan cancelled, the app is stopping");
         }
         catch (Exception exception)
         {

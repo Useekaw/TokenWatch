@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using TokenWatch.Core.Charts;
 using TokenWatch.Core.Display;
 using TokenWatch.Core.Models;
@@ -64,8 +66,9 @@ public sealed record AppSettings
 }
 
 // One instance per app, so the popover and the settings window never overwrite each other's changes.
-public sealed class SettingsStore(StoragePaths paths)
+public sealed class SettingsStore(StoragePaths paths, ILogger? log = null)
 {
+    private readonly ILogger _log = log ?? NullLogger.Instance;
     private AppSettings? _current;
     private bool _unreadable;
 
@@ -75,7 +78,7 @@ public sealed class SettingsStore(StoragePaths paths)
 
     public AppSettings Load()
     {
-        var stored = JsonFile.ReadFields<AppSettings>(paths.Settings, out _unreadable);
+        var stored = JsonFile.ReadFields<AppSettings>(paths.Settings, _log, out _unreadable);
         return _current = stored ?? new AppSettings();
     }
 
@@ -88,7 +91,7 @@ public sealed class SettingsStore(StoragePaths paths)
             // An unreadable file may hold the real settings, so it is not overwritten with defaults.
             if (!_unreadable)
             {
-                JsonFile.Write(paths.Settings, settings);
+                JsonFile.Write(paths.Settings, settings, _log);
             }
         }
         finally

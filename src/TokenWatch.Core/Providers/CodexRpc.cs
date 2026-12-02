@@ -90,6 +90,8 @@ public static class CodexRpc
         }
         catch (JsonException)
         {
+            // A line that is no JSON is no answer, the read loop goes on to the next line. Static helper
+            // without a logger, the loop logs the answers it takes and a closed stdout.
             return null;
         }
     }

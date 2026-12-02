@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using TokenWatch.Core.Models;
 
 namespace TokenWatch.Core.Storage;
@@ -7,14 +9,16 @@ public sealed record CachedProvider(
     DateTimeOffset? RetryAt = null,
     int RateLimitHits = 0);
 
-public sealed class SnapshotCache(StoragePaths paths)
+public sealed class SnapshotCache(StoragePaths paths, ILogger? log = null)
 {
     private static readonly TimeSpan MaxAge = TimeSpan.FromHours(12);
     private static readonly TimeSpan MaxRetryWait = TimeSpan.FromHours(1);
 
+    private readonly ILogger _log = log ?? NullLogger.Instance;
+
     public IReadOnlyDictionary<ToolId, CachedProvider> Load(DateTimeOffset now)
     {
-        var stored = JsonFile.Read<Dictionary<ToolId, CachedProvider>>(paths.Snapshots) ?? [];
+        var stored = JsonFile.Read<Dictionary<ToolId, CachedProvider>>(paths.Snapshots, _log) ?? [];
         var loaded = new Dictionary<ToolId, CachedProvider>();
 
         foreach (var (tool, entry) in stored)
@@ -35,7 +39,7 @@ public sealed class SnapshotCache(StoragePaths paths)
         return loaded;
     }
 
-    public void Save(IReadOnlyDictionary<ToolId, CachedProvider> entries) => JsonFile.Write(paths.Snapshots, entries);
+    public void Save(IReadOnlyDictionary<ToolId, CachedProvider> entries) => JsonFile.Write(paths.Snapshots, entries, _log);
 
     private static DateTimeOffset Earlier(DateTimeOffset left, DateTimeOffset right) => left < right ? left : right;
 

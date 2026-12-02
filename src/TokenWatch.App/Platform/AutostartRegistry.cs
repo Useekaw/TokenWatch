@@ -13,6 +13,8 @@ internal static class AutostartRegistry
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string ApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 
+    private static int _readFailing;
+
     public static void Apply(bool enabled, string exePath, ILogger log)
     {
         // Without a known path an empty command would land in the Run key.
@@ -45,15 +47,27 @@ internal static class AutostartRegistry
         }
     }
 
-    public static bool IsBlocked()
+    public static bool IsBlocked(ILogger log)
     {
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(ApprovedKey);
-            return Autostart.IsBlocked(key?.GetValue(Autostart.ValueName) as byte[]);
+            var blocked = Autostart.IsBlocked(key?.GetValue(Autostart.ValueName) as byte[]);
+            if (Interlocked.Exchange(ref _readFailing, 0) == 1)
+            {
+                log.LogInformation("Autostart approval readable again");
+            }
+
+            return blocked;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
         {
+            // Asked whenever the settings page is built, so a persistent failure is logged once.
+            if (Interlocked.Exchange(ref _readFailing, 1) == 0)
+            {
+                log.LogWarning("Autostart approval not readable, assuming not blocked: {Error}", LogSafety.Describe(exception));
+            }
+
             return false;
         }
     }

@@ -86,6 +86,7 @@ public static class CodexUsagePayload
         }
         catch (JsonException)
         {
+            // Static parser without a logger, CodexProvider logs the skeleton when this returns null.
             return null;
         }
     }
@@ -211,6 +212,8 @@ public static class CodexUsagePayload
         }
         catch (ArgumentOutOfRangeException)
         {
+            // A reset time outside the calendar counts as absent. Static parser without a logger,
+            // the meter simply shows no reset.
             return null;
         }
     }

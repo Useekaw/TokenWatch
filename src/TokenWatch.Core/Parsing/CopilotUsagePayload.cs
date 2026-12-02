@@ -44,6 +44,7 @@ public static class CopilotUsagePayload
         }
         catch (JsonException)
         {
+            // Static parser without a logger, CopilotProvider logs the skeleton when this returns null.
             return null;
         }
     }

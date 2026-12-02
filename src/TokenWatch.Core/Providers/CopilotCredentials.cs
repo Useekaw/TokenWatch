@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using TokenWatch.Core.Logging;
 
 namespace TokenWatch.Core.Providers;
 
@@ -80,15 +81,28 @@ public sealed class CopilotCredentials(IGhCli gh, Func<string, string?> environm
         }
     }
 
+    // Asked on every coordinator loop, so a persistent failure is logged once until a read works again.
     private static string? Stored(ProviderContext context)
     {
+        const string key = "read:copilot-store";
+
         try
         {
-            return NonEmpty(context.Credentials.Read(CredentialKeys.CopilotToken));
+            var stored = NonEmpty(context.Credentials.Read(CredentialKeys.CopilotToken));
+            if (FailureMemory.End(context.Log, key))
+            {
+                context.Log.LogInformation("Copilot: credential store readable again");
+            }
+
+            return stored;
         }
         catch (Exception exception)
         {
-            context.Log.LogWarning("Copilot: credential store not readable: {Error}", exception.GetType().Name);
+            if (FailureMemory.Begin(context.Log, key))
+            {
+                context.Log.LogWarning("Copilot: credential store not readable: {Error}", exception.GetType().Name);
+            }
+
             return null;
         }
     }

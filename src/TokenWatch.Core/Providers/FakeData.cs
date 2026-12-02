@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using TokenWatch.Core.Charts;
 using TokenWatch.Core.Models;
 using TokenWatch.Core.Storage;
@@ -27,22 +29,23 @@ public static class FakeData
     public static ProviderContext ScannerContext(ProviderContext context) =>
         context with { ConfigDirectory = ClaudeHome(context.Paths) };
 
-    public static void Seed(StoragePaths paths, DateTimeOffset now, TimeZoneInfo timeZone)
+    public static void Seed(StoragePaths paths, DateTimeOffset now, TimeZoneInfo timeZone, ILogger? log = null)
     {
+        log ??= NullLogger.Instance;
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, timeZone).DateTime);
         var marker = Path.Combine(paths.Root, MarkerName);
-        var current = JsonFile.Read<Marker>(marker)?.Version == Version;
+        var current = JsonFile.Read<Marker>(marker, log)?.Version == Version;
 
         foreach (var tool in new[] { ToolId.Claude, ToolId.Codex })
         {
             if (!current)
             {
-                JsonFile.Write(paths.Daily(tool), Days(tool, today));
+                JsonFile.Write(paths.Daily(tool), Days(tool, today), log);
             }
 
-            if (!current || !HasRecentRate(paths, tool, now))
+            if (!current || !HasRecentRate(paths, tool, now, log))
             {
-                JsonFile.Write(paths.History(tool), Rate(tool, now));
+                JsonFile.Write(paths.History(tool), Rate(tool, now), log);
             }
         }
 
@@ -55,11 +58,11 @@ public static class FakeData
 
         // Keys from an earlier seed would count the new lines as duplicates.
         File.Delete(paths.ClaudeParseCache);
-        JsonFile.Write(marker, new Marker(Version));
+        JsonFile.Write(marker, new Marker(Version), log);
     }
 
-    private static bool HasRecentRate(StoragePaths paths, ToolId tool, DateTimeOffset now) =>
-        JsonFile.Read<List<RatePoint>>(paths.History(tool)) is { } points
+    private static bool HasRecentRate(StoragePaths paths, ToolId tool, DateTimeOffset now, ILogger log) =>
+        JsonFile.Read<List<RatePoint>>(paths.History(tool), log) is { } points
         && points.Any(point => point.At <= now && now - point.At <= UsageRateChart.Window);
 
     private static List<DailyUsageEntry> Days(ToolId tool, DateOnly today)

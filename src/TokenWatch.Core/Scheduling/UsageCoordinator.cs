@@ -13,6 +13,8 @@ public sealed class UsageCoordinator
 {
     public static readonly TimeSpan RefreshTimeout = TimeSpan.FromSeconds(60);
 
+    private const string SaveKey = "save:snapshot-cache";
+
     private readonly IReadOnlyList<IUsageProvider> _providers;
     private readonly ProviderContext _context;
     private readonly SnapshotCache _cache;
@@ -157,13 +159,26 @@ public sealed class UsageCoordinator
 
     private bool IsConfigured(IUsageProvider provider)
     {
+        var key = $"configured:{provider.Id}";
+
         try
         {
-            return provider.IsConfigured(_context);
+            var configured = provider.IsConfigured(_context);
+            if (FailureMemory.End(_log, key))
+            {
+                _log.LogInformation("{Tool}: configuration check works again", provider.Id);
+            }
+
+            return configured;
         }
         catch (Exception exception)
         {
-            _log.LogError("{Tool}: configuration check failed: {Error}", provider.Id, LogSafety.Describe(exception));
+            // Asked on every loop, so a persistent failure is logged once until the check works again.
+            if (FailureMemory.Begin(_log, key))
+            {
+                _log.LogError("{Tool}: configuration check failed: {Error}", provider.Id, LogSafety.Describe(exception));
+            }
+
             return false;
         }
     }
@@ -218,6 +233,7 @@ public sealed class UsageCoordinator
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
+            _log.LogDebug("{Tool}: refresh cancelled, the app is stopping", provider.Id);
             return;
         }
         catch (TimeoutException)
@@ -303,10 +319,19 @@ public sealed class UsageCoordinator
         {
             _cache.Save(entries);
             _saved = entries;
+            if (FailureMemory.End(_log, SaveKey))
+            {
+                _log.LogInformation("Snapshot cache saved again");
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            // The next result tries again, the running app does not depend on the cache.
+            // The next result tries again, the running app does not depend on the cache. Results come
+            // every few minutes, so only the first failure of a series is logged.
+            if (FailureMemory.Begin(_log, SaveKey))
+            {
+                _log.LogWarning("Snapshot cache not saved, will retry: {Error}", LogSafety.Describe(exception));
+            }
         }
     }
 

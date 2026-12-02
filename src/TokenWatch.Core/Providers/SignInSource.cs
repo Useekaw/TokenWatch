@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using TokenWatch.Core.Models;
 
 namespace TokenWatch.Core.Providers;
@@ -20,7 +21,7 @@ public static class SignInSources
     public static SignInSource Detect(ToolId tool, ProviderContext context, CopilotCredentials copilot) => tool switch
     {
         ToolId.Claude => File.Exists(ClaudeCredentials.PathOf(context)) ? SignInSource.ClaudeFile : SignInSource.None,
-        ToolId.Codex => Codex(CodexHome.Of(context)),
+        ToolId.Codex => Codex(CodexHome.Of(context), context.Log),
         _ => copilot.Detect(context) switch
         {
             CopilotTokenSource.Stored => SignInSource.CopilotStored,
@@ -31,8 +32,8 @@ public static class SignInSources
         },
     };
 
-    private static SignInSource Codex(string home) =>
+    private static SignInSource Codex(string home, ILogger log) =>
         File.Exists(CodexHome.AuthFile(home)) ? SignInSource.CodexFile
-        : CodexHome.UsesSecureStore(home) ? SignInSource.CodexSecureStore
+        : CodexHome.UsesSecureStore(home, log) ? SignInSource.CodexSecureStore
         : SignInSource.None;
 }

@@ -67,9 +67,11 @@ public sealed class CopilotProvider(
                 return RefreshOutcome.Failed(_text.ServerError(((int)response.StatusCode).ToString()));
             }
 
-            var usage = CopilotUsagePayload.Parse(await response.Content.ReadAsStringAsync(ct), language);
+            var json = await response.Content.ReadAsStringAsync(ct);
+            var usage = CopilotUsagePayload.Parse(json, language);
             if (usage is null)
             {
+                context.Log.LogWarning("Copilot: usage response unreadable: {Skeleton}", LogSafety.Skeleton(json));
                 return RefreshOutcome.Failed(_text.ResponseUnreadable);
             }
 

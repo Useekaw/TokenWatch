@@ -74,6 +74,24 @@ public sealed class CopilotCredentialsTests : IDisposable
     }
 
     [Fact]
+    public void Broken_store_is_logged_once_however_often_it_is_asked()
+    {
+        var log = new RecordingLogger();
+        var context = _context with { Log = log };
+        _store.Broken = true;
+
+        _credentials.Detect(context);
+        _credentials.Detect(context);
+        _credentials.Detect(context);
+
+        Assert.Single(log.Entries, entry => entry.Level == Microsoft.Extensions.Logging.LogLevel.Warning);
+
+        _store.Broken = false;
+        _credentials.Detect(context);
+        Assert.Contains(log.Entries, entry => entry.Text.Contains("readable again"));
+    }
+
+    [Fact]
     public async Task Gh_token_is_kept_for_15_minutes()
     {
         await Get();

@@ -54,6 +54,7 @@ public static class LogSafety
         }
         catch (JsonException)
         {
+            // Expected: the probe asks whether the text is JSON at all. LogSafety must not log itself.
             return $"<not json, {json.Length} chars>";
         }
     }

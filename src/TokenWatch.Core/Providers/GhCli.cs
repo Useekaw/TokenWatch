@@ -70,7 +70,7 @@ public sealed class GhCli : IGhCli
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             log.LogWarning("Copilot: gh took longer than {Seconds} s", _timeout.TotalSeconds);
-            Stop(process);
+            Stop(process, log);
             return null;
         }
         catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
@@ -82,12 +82,12 @@ public sealed class GhCli : IGhCli
         {
             if (ct.IsCancellationRequested)
             {
-                Stop(process);
+                Stop(process, log);
             }
         }
     }
 
-    private static void Stop(Process process)
+    private static void Stop(Process process, ILogger log)
     {
         try
         {
@@ -98,7 +98,8 @@ public sealed class GhCli : IGhCli
         }
         catch (InvalidOperationException)
         {
-            // Never started or already gone.
+            // Never started or already gone, nothing left to stop.
+            log.LogDebug("Copilot: gh already gone when stopping it");
         }
     }
 

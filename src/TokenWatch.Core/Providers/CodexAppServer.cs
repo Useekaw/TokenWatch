@@ -29,7 +29,7 @@ public sealed class CodexAppServer : ICodexAppServer
         log.LogDebug("Codex: app-server started");
 
         // Reading stderr keeps the process from blocking on a full pipe. Its text stays out of the log.
-        var errorLines = CountLinesAsync(process.StandardError);
+        var errorLines = CountLinesAsync(process.StandardError, log);
 
         try
         {
@@ -64,6 +64,7 @@ public sealed class CodexAppServer : ICodexAppServer
         catch (InvalidOperationException)
         {
             // It ended between the check and the kill.
+            log.LogDebug("Codex: app-server ended before it was killed");
             return;
         }
 
@@ -106,7 +107,7 @@ public sealed class CodexAppServer : ICodexAppServer
         return info;
     }
 
-    private static async Task<int> CountLinesAsync(StreamReader reader)
+    private static async Task<int> CountLinesAsync(StreamReader reader, ILogger log)
     {
         var lines = 0;
 
@@ -119,6 +120,8 @@ public sealed class CodexAppServer : ICodexAppServer
         }
         catch (Exception exception) when (exception is IOException or ObjectDisposedException)
         {
+            // The pipe closed with the process, the count so far is all that is wanted.
+            log.LogDebug("Codex: app-server stderr closed after {Lines} lines", lines);
             return lines;
         }
 
