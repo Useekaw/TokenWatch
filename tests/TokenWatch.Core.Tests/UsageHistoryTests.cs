@@ -210,6 +210,57 @@ public sealed class UsageHistoryTests : IDisposable
     }
 
     [Fact]
+    public void Window_running_over_midnight_counts_only_the_growth()
+    {
+        var history = History();
+        var reset = Now.AddDays(3);
+
+        history.Record(Plain(40, reset), Now);
+        history.Record(Plain(55, reset), Now.AddDays(1));
+
+        Assert.Equal(40, history.Days[0].TotalUsage);
+        Assert.Equal(15, history.Days[1].TotalUsage);
+    }
+
+    [Fact]
+    public void Window_running_over_midnight_without_growth_counts_nothing()
+    {
+        var history = History();
+        var reset = Now.AddDays(3);
+
+        history.Record(Plain(40, reset), Now);
+        history.Record(Plain(40, reset), Now.AddDays(1));
+
+        Assert.Equal(0, history.Days[1].TotalUsage);
+    }
+
+    [Fact]
+    public void New_window_on_a_new_day_counts_the_full_value()
+    {
+        var history = History();
+
+        history.Record(Plain(40, Now.AddHours(1)), Now);
+        history.Record(Plain(10, Now.AddDays(1).AddHours(5)), Now.AddDays(1));
+
+        Assert.Equal(10, history.Days[1].TotalUsage);
+    }
+
+    [Fact]
+    public void Window_change_after_a_carried_over_start_sums_correctly()
+    {
+        var history = History();
+        var reset = Now.AddDays(3);
+        var later = Now.AddDays(1);
+
+        history.Record(Plain(40, reset), Now);
+        history.Record(Plain(55, reset), later);
+        history.Record(Plain(5, reset.AddDays(1)), later.AddHours(1));
+        history.Record(Plain(8, reset.AddDays(1)), later.AddHours(2));
+
+        Assert.Equal(15 + 8, history.Days[1].TotalUsage);
+    }
+
+    [Fact]
     public void Peak_within_a_window_is_the_maximum()
     {
         var history = History();

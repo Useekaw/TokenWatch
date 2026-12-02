@@ -99,7 +99,12 @@ public sealed class UsageHistory
 
         if (last is null || date > last.Date)
         {
-            _days.Add(new DailyUsageEntry(date, used, 1, 0, meter.ResetAt, used) { MeterId = meter.Id });
+            // A window that runs over midnight must not count its stand again: the negative baseline
+            // leaves only the growth since the previous day's last value in TotalUsage.
+            var carried = last is not null && last.MeterId == meter.Id && !IsNewWindow(last, meter.ResetAt, used)
+                ? -Math.Min(last.LastPercent, used)
+                : 0;
+            _days.Add(new DailyUsageEntry(date, used, 1, carried, meter.ResetAt, used) { MeterId = meter.Id });
             _days.RemoveAll(day => day.Date < date.AddDays(1 - DaysKept));
             _dirty = true;
         }
