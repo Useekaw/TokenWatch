@@ -1,4 +1,5 @@
 using System.Text.Json;
+using static TokenWatch.Core.Parsing.JsonFields;
 
 namespace TokenWatch.Core.Providers;
 
@@ -35,9 +36,6 @@ internal sealed record CodexCredentials(string AccessToken, string? AccountId)
         var token = Text(tokens, "access_token");
         return string.IsNullOrEmpty(token) ? null : new CodexCredentials(token, Text(tokens, "account_id"));
     }
-
-    private static string? Text(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     // Records print their fields, the token must not reach a log that way.
     public override string ToString() => nameof(CodexCredentials);

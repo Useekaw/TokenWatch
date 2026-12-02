@@ -1,4 +1,5 @@
 using System.Text.Json;
+using static TokenWatch.Core.Parsing.JsonFields;
 
 namespace TokenWatch.Core.Providers;
 
@@ -50,9 +51,6 @@ internal sealed record ClaudeCredentials(string AccessToken, string? Plan, DateT
 
         return new ClaudeCredentials(token, Text(oauth, "subscriptionType"), expiresAt);
     }
-
-    private static string? Text(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     // Records print their fields, the token must not reach a log that way.
     public override string ToString() => nameof(ClaudeCredentials);

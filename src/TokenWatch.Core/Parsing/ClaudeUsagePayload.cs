@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using TokenWatch.Core.Display;
 using TokenWatch.Core.Models;
+using static TokenWatch.Core.Parsing.JsonFields;
 
 namespace TokenWatch.Core.Parsing;
 
@@ -142,24 +143,6 @@ public static class ClaudeUsagePayload
             FableMeter => "Fable",
             _ => "Opus",
         };
-
-    private static JsonElement Child(JsonElement element, string name) =>
-        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var child) ? child : default;
-
-    private static double? Number(JsonElement element, string name)
-    {
-        var child = Child(element, name);
-        return child.ValueKind == JsonValueKind.Number ? child.GetDouble() : null;
-    }
-
-    private static string? Text(JsonElement element, string name)
-    {
-        var child = Child(element, name);
-        return child.ValueKind == JsonValueKind.String ? child.GetString() : null;
-    }
-
-    private static bool IsTrue(JsonElement element, string name) =>
-        Child(element, name).ValueKind == JsonValueKind.True;
 
     // The same reset came back as 21:49:59.65 and 21:50:00.00, the nearest minute keeps snapshots comparable.
     private static DateTimeOffset? Time(JsonElement element, string name) =>

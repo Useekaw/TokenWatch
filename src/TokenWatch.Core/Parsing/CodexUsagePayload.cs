@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using TokenWatch.Core.Display;
 using TokenWatch.Core.Models;
+using static TokenWatch.Core.Parsing.JsonFields;
 
 namespace TokenWatch.Core.Parsing;
 
@@ -173,7 +174,7 @@ public static class CodexUsagePayload
     }
 
     private static CodexCredits Credits(JsonElement credits, string hasCredits) =>
-        new(Flag(credits, hasCredits), Flag(credits, "unlimited"), Amount(credits, "balance"));
+        new(IsTrue(credits, hasCredits), IsTrue(credits, "unlimited"), Amount(credits, "balance"));
 
     private static string? SpendText(JsonElement spend) =>
         Amount(spend, "used") is { } used && Amount(spend, "limit") is { } limit
@@ -189,24 +190,6 @@ public static class CodexUsagePayload
         Number(window, "usedPercent") is { } used
             ? new CodexWindow(used, (int?)Number(window, "windowDurationMins"), Time(window, "resetsAt"))
             : null;
-
-    private static JsonElement Child(JsonElement element, string name) =>
-        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var child) ? child : default;
-
-    private static double? Number(JsonElement element, string name)
-    {
-        var child = Child(element, name);
-        return child.ValueKind == JsonValueKind.Number ? child.GetDouble() : null;
-    }
-
-    private static bool Flag(JsonElement element, string name) =>
-        Child(element, name).ValueKind == JsonValueKind.True;
-
-    private static string? Text(JsonElement element, string name)
-    {
-        var child = Child(element, name);
-        return child.ValueKind == JsonValueKind.String ? child.GetString() : null;
-    }
 
     // Spend amounts are strings on the wire, a number is accepted as well.
     private static double? Amount(JsonElement element, string name) =>

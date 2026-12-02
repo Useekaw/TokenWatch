@@ -20,10 +20,6 @@ public sealed class CodexProvider(
     private const string Referer = "https://chatgpt.com/";
     private const string AccountHeader = "ChatGPT-Account-Id";
 
-    private static readonly ProductInfoHeaderValue UserAgent = new(
-        "TokenWatch",
-        typeof(CodexProvider).Assembly.GetName().Version?.ToString(3) ?? "0.0.0");
-
     private readonly UiText _text = UiText.For(language);
     private readonly ICodexAppServer _appServer = appServer ?? new CodexAppServer();
     private readonly Func<string?> _findExecutable = findExecutable
@@ -218,7 +214,7 @@ public sealed class CodexProvider(
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credentials.AccessToken);
         request.Headers.Add("Origin", Origin);
         request.Headers.Referrer = new Uri(Referer);
-        request.Headers.UserAgent.Add(UserAgent);
+        request.Headers.UserAgent.Add(UserAgents.TokenWatch);
 
         if (!string.IsNullOrEmpty(credentials.AccountId))
         {

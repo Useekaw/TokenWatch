@@ -15,10 +15,6 @@ public sealed class CopilotProvider(
 {
     private const string UsageUrl = "https://api.github.com/copilot_internal/user";
 
-    private static readonly ProductInfoHeaderValue UserAgent = new(
-        "TokenWatch",
-        typeof(CopilotProvider).Assembly.GetName().Version?.ToString(3) ?? "0.0.0");
-
     private readonly UiText _text = UiText.For(language);
 
     public CopilotCredentials Credentials { get; } =
@@ -104,7 +100,7 @@ public sealed class CopilotProvider(
         var request = new HttpRequestMessage(HttpMethod.Get, UsageUrl);
         request.Headers.Authorization = new AuthenticationHeaderValue("token", token);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        request.Headers.UserAgent.Add(UserAgent);
+        request.Headers.UserAgent.Add(UserAgents.TokenWatch);
         return request;
     }
 }

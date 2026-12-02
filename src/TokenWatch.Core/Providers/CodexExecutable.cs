@@ -25,11 +25,7 @@ public static class CodexExecutable
     private static IEnumerable<string> Candidates(CodexSearchPaths paths, bool windows)
     {
         var binary = windows ? "codex.exe" : "codex";
-        var folders = (paths.PathVariable ?? "")
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Select(folder => folder.Trim().Trim('"'))
-            .Where(Path.IsPathFullyQualified)
-            .ToList();
+        var folders = SearchPath.Folders(paths.PathVariable).ToList();
 
         // WindowsApps holds store stubs that cannot be started from another process.
         foreach (var folder in folders.Where(folder => !folder.Contains("WindowsApps", StringComparison.OrdinalIgnoreCase)))

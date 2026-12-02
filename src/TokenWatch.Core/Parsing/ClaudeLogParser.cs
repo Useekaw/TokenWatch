@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using TokenWatch.Core.Pricing;
+using static TokenWatch.Core.Parsing.JsonFields;
 
 namespace TokenWatch.Core.Parsing;
 
@@ -65,15 +66,6 @@ public static class ClaudeLogParser
             CacheWrite5m: hasSplit ? Count(split, "ephemeral_5m_input_tokens") : Count(usage, "cache_creation_input_tokens"),
             CacheWrite1h: hasSplit ? Count(split, "ephemeral_1h_input_tokens") : 0,
             Output: Count(usage, "output_tokens"));
-    }
-
-    private static JsonElement Child(JsonElement element, string name) =>
-        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var child) ? child : default;
-
-    private static string? Text(JsonElement element, string name)
-    {
-        var child = Child(element, name);
-        return child.ValueKind == JsonValueKind.String ? child.GetString() : null;
     }
 
     private static long Count(JsonElement element, string name)

@@ -16,10 +16,6 @@ public sealed class ClaudeProvider(Language language = Language.German) : IUsage
 
     private static readonly TimeSpan BlockTime = TimeSpan.FromHours(1);
 
-    private static readonly ProductInfoHeaderValue UserAgent = new(
-        "TokenWatch",
-        typeof(ClaudeProvider).Assembly.GetName().Version?.ToString(3) ?? "0.0.0");
-
     private readonly UiText _text = UiText.For(language);
 
     public ToolId Id => ToolId.Claude;
@@ -88,7 +84,7 @@ public sealed class ClaudeProvider(Language language = Language.German) : IUsage
         var request = new HttpRequestMessage(HttpMethod.Get, UsageUrl);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Add(BetaHeader, BetaValue);
-        request.Headers.UserAgent.Add(UserAgent);
+        request.Headers.UserAgent.Add(UserAgents.TokenWatch);
         return request;
     }
 

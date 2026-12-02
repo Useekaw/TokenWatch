@@ -105,10 +105,7 @@ public sealed class GhCli : IGhCli
     private static IEnumerable<string> Candidates(GhSearchPaths paths, bool windows)
     {
         var binary = windows ? "gh.exe" : "gh";
-        var folders = (paths.PathVariable ?? "")
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Select(folder => folder.Trim().Trim('"'))
-            .Where(Path.IsPathFullyQualified);
+        var folders = SearchPath.Folders(paths.PathVariable);
 
         foreach (var folder in folders)
         {
