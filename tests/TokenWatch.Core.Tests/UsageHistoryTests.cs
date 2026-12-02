@@ -102,21 +102,6 @@ public sealed class UsageHistoryTests : IDisposable
         Assert.Equal(edge, history.RatePoints[0].At);
     }
 
-    // 10 s spacing fills 5 h with 1801 points, so only an older file can reach the cap.
-    [Fact]
-    public void Rate_points_are_capped_at_2500()
-    {
-        var points = Enumerable.Range(0, 3000).Select(i => new { At = Now.AddSeconds(i), Deviation = 1.0 });
-        File.WriteAllText(_paths.History(ToolId.Claude), JsonSerializer.Serialize(points));
-        var history = History();
-        var later = Now.AddHours(1);
-
-        history.Record(Paced(later), later);
-
-        Assert.Equal(2500, history.RatePoints.Count);
-        Assert.Equal(later, history.RatePoints[^1].At);
-    }
-
     [Theory]
     [InlineData(RefreshOutcomeKind.Failed)]
     [InlineData(RefreshOutcomeKind.RateLimited)]

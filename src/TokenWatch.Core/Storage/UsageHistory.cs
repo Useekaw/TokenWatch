@@ -7,7 +7,6 @@ public sealed record RatePoint(DateTimeOffset At, double Deviation);
 
 public sealed class UsageHistory
 {
-    private const int MaxRatePoints = 2500;
     private const int DaysKept = 182;
     private const double MinLastForDrop = 5;
     private const double MinDrop = 5;
@@ -84,11 +83,6 @@ public sealed class UsageHistory
 
         _ratePoints.Add(new RatePoint(now, -pace.BelowPace));
         _ratePoints.RemoveAll(point => now - point.At > RateSpan);
-
-        if (_ratePoints.Count > MaxRatePoints)
-        {
-            _ratePoints.RemoveRange(0, _ratePoints.Count - MaxRatePoints);
-        }
 
         _dirty = true;
     }
