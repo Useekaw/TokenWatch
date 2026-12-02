@@ -467,4 +467,25 @@ public sealed class AppSettingsTests : IDisposable
         Assert.Equal(Path.Combine(_paths.Root, "icons"), _paths.Icons);
         Assert.Equal(Path.Combine(_paths.Root, "icons", "copilot.svg"), _paths.Icon(ToolId.Copilot, "svg"));
     }
+
+    [Fact]
+    public void Readout_side_defaults_to_right_and_survives_a_round_trip()
+    {
+        Assert.Equal(ReadoutSide.Right, new AppSettings().ReadoutSide);
+        var store = new SettingsStore(_paths);
+        var settings = new AppSettings { ReadoutSide = ReadoutSide.Left };
+
+        store.Save(settings);
+
+        Assert.Equal(settings, new SettingsStore(_paths).Load());
+    }
+
+    [Fact]
+    public void Broken_readout_side_falls_back_alone()
+    {
+        var settings = LoadFrom("""{ "ReadoutSide": "Middle", "ReadoutDocked": false }""");
+
+        Assert.Equal(ReadoutSide.Right, settings.ReadoutSide);
+        Assert.False(settings.ReadoutDocked);
+    }
 }

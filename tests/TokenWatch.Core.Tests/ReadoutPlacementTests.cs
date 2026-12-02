@@ -110,4 +110,73 @@ public class ReadoutPlacementTests
     [Fact]
     public void Floating_wider_than_the_area_keeps_its_left_edge_visible() =>
         Assert.Equal(new ScreenPoint(0, 300), ReadoutPlacement.Floating(400, 300, 2000, 32, Work));
+
+    // Centred icons start at 1000, the widgets button ends at 180.
+    private static readonly PixelRect Start100 = new(1000, 1289, 1044, 1337);
+    private static readonly PixelRect Widgets100 = new(12, 1289, 180, 1337);
+
+    [Fact]
+    public void Left_sits_after_the_widgets_button()
+    {
+        var place = ReadoutPlacement.DockedLeft(Bar100, Widgets100, Start100, 160, 1.0);
+
+        Assert.Equal(new PixelRect(188, 0, 348, 48), place);
+    }
+
+    [Fact]
+    public void Left_without_widgets_starts_at_the_bar_margin()
+    {
+        var place = ReadoutPlacement.DockedLeft(Bar100, null, Start100, 160, 1.0);
+
+        Assert.Equal(new PixelRect(8, 0, 168, 48), place);
+    }
+
+    [Fact]
+    public void Left_scales_its_gaps()
+    {
+        var bar = new PixelRect(0, 1265, 2548, 1337);
+        var place = ReadoutPlacement.DockedLeft(bar, new PixelRect(18, 1265, 270, 1337), new PixelRect(900, 1265, 966, 1337), 240, 1.5);
+
+        Assert.Equal(new PixelRect(282, 0, 522, 72), place);
+    }
+
+    [Fact]
+    public void Left_fits_exactly_up_to_the_gap_before_the_icons()
+    {
+        Assert.Equal(new PixelRect(188, 0, 992, 48), ReadoutPlacement.DockedLeft(Bar100, Widgets100, Start100, 804, 1.0));
+        Assert.Null(ReadoutPlacement.DockedLeft(Bar100, Widgets100, Start100, 805, 1.0));
+    }
+
+    [Fact]
+    public void Left_aligned_taskbar_leaves_no_room() =>
+        Assert.Null(ReadoutPlacement.DockedLeft(Bar100, null, new PixelRect(12, 1289, 56, 1337), 160, 1.0));
+
+    [Fact]
+    public void Widgets_right_of_the_icons_are_ignored()
+    {
+        var place = ReadoutPlacement.DockedLeft(Bar100, new PixelRect(2100, 1289, 2200, 1337), Start100, 160, 1.0);
+
+        Assert.Equal(new PixelRect(8, 0, 168, 48), place);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public void Left_needs_a_width(int width) =>
+        Assert.Null(ReadoutPlacement.DockedLeft(Bar100, Widgets100, Start100, width, 1.0));
+
+    [Fact]
+    public void Left_needs_a_start_button_on_the_bar()
+    {
+        Assert.Null(ReadoutPlacement.DockedLeft(Bar100, Widgets100, new PixelRect(3000, 0, 3044, 48), 160, 1.0));
+        Assert.Null(ReadoutPlacement.DockedLeft(Bar100, Widgets100, new PixelRect(1000, 1289, 1000, 1337), 160, 1.0));
+    }
+
+    [Fact]
+    public void Left_needs_a_horizontal_bar()
+    {
+        var vertical = new PixelRect(0, 0, 48, 1337);
+
+        Assert.Null(ReadoutPlacement.DockedLeft(vertical, null, new PixelRect(0, 600, 48, 644), 30, 1.0));
+    }
 }

@@ -1,7 +1,7 @@
 namespace TokenWatch.Core.Display;
 
 public sealed record ShellText(string Open, string Settings, string Quit, string MuteUntilReset, string HideUntilReset, string Overview,
-    string All, string Pin, string Unpin)
+    string All, string Pin, string Unpin, string Dock, string Undock)
 {
     private static readonly ShellText German = new(
         Open: "Öffnen",
@@ -12,7 +12,9 @@ public sealed record ShellText(string Open, string Settings, string Quit, string
         Overview: "Übersicht",
         All: "Alle",
         Pin: "Anpinnen",
-        Unpin: "Lösen");
+        Unpin: "Lösen",
+        Dock: "Readout in die Taskleiste",
+        Undock: "Readout aus der Taskleiste lösen");
 
     private static readonly ShellText English = new(
         Open: "Open",
@@ -23,7 +25,9 @@ public sealed record ShellText(string Open, string Settings, string Quit, string
         Overview: "Overview",
         All: "All",
         Pin: "Pin",
-        Unpin: "Unpin");
+        Unpin: "Unpin",
+        Dock: "Dock the readout in the taskbar",
+        Undock: "Undock the readout");
 
     public static ShellText For(Language language) => language == Language.English ? English : German;
 }

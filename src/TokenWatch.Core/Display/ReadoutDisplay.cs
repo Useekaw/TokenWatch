@@ -11,6 +11,13 @@ public enum ReadoutTextSize
     Large,
 }
 
+// Where the docked readout sits: right of the app icons by the notification area, or left after the widgets button.
+public enum ReadoutSide
+{
+    Right,
+    Left,
+}
+
 // How the colour of a segment is chosen, the app maps it to brushes for the taskbar theme.
 public enum ReadoutTone
 {

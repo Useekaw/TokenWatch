@@ -11,6 +11,7 @@ internal static class Taskbar
     private const double BaseDpi = 96;
     private const int OutOfSight = -32000;
     private const nint HwndTop = 0;
+    private const nint HwndTopmost = -1;
 
     public static nint? Find()
     {
@@ -84,6 +85,22 @@ internal static class Taskbar
         NativeMethods.SetWindowPos(
             hwnd, HwndTop, rect.Left, rect.Top, rect.Width, rect.Height,
             NativeMethods.SwpNoActivate | NativeMethods.SwpShowWindow);
+    }
+
+    // A floating readout can lose its topmost flag, then it falls behind other windows. Puts the flag back,
+    // true if it was gone. A window that keeps the flag stays where it is, behind other topmost windows if need be.
+    public static bool KeepOnTop(nint hwnd)
+    {
+        var extended = (long)NativeMethods.GetWindowLongPtr(hwnd, NativeMethods.GwlExStyle);
+        if ((extended & NativeMethods.WsExTopmost) != 0)
+        {
+            return false;
+        }
+
+        NativeMethods.SetWindowPos(
+            hwnd, HwndTopmost, 0, 0, 0, 0,
+            NativeMethods.SwpNoMove | NativeMethods.SwpNoSize | NativeMethods.SwpNoActivate);
+        return true;
     }
 
     // Only for top-level windows: no focus on click, no Alt+Tab entry.

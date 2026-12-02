@@ -178,6 +178,8 @@ public partial class App : Application
             AppInfo.ExePath,
             () => _popover.Toggle(ScreenInfo.Cursor()),
             OpenSettings,
+            () => settings.Current.ReadoutEnabled ? settings.Current.ReadoutDocked : null,
+            ToggleDock,
             Shutdown);
         var tray = _tray;
         _readout = new ReadoutHost(
@@ -459,6 +461,24 @@ public partial class App : Application
             now,
             tool => _holds?.IsHidden(tool, states[tool], now) == true);
         readout.Show(model, settings.Current, _theme?.TaskbarIsLight ?? false);
+    }
+
+    // From the menu, the same switch as in the settings.
+    private void ToggleDock()
+    {
+        if (_settings is not { } settings)
+        {
+            return;
+        }
+
+        try
+        {
+            settings.Save(settings.Current with { ReadoutDocked = !settings.Current.ReadoutDocked });
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _log.LogWarning("Readout dock state not saved: {Error}", LogSafety.Describe(exception));
+        }
     }
 
     private void SaveReadoutPosition(double left, double top)

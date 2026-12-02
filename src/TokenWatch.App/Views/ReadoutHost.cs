@@ -13,6 +13,9 @@ internal sealed class ReadoutHost : IDisposable
 {
     private static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(2);
 
+    // The centred icons move with every app that opens or closes, the widgets button with its weather text.
+    private static readonly TimeSpan ElementsInterval = TimeSpan.FromSeconds(4);
+
     private readonly Action<ToolId> _clicked;
     private readonly Action _menu;
     private readonly Action<double, double> _moved;
@@ -27,6 +30,9 @@ internal sealed class ReadoutHost : IDisposable
     private uint _barDpi;
     private bool _positioned;
     private PixelRect? _place;
+    private (PixelRect? Start, PixelRect? Widgets) _elements;
+    private DateTime _elementsAt = DateTime.MinValue;
+    private bool _finding;
 
     public ReadoutHost(Action<ToolId> clicked, Action menu, Action<double, double> moved, ILogger log)
     {
@@ -72,6 +78,7 @@ internal sealed class ReadoutHost : IDisposable
         }
 
         _window.Render(model, look);
+        FindElements();
         Place();
     }
 
@@ -168,6 +175,11 @@ internal sealed class ReadoutHost : IDisposable
 
         if (!settings.ReadoutDocked)
         {
+            if (_window.IsVisible && Taskbar.KeepOnTop(_window.Handle))
+            {
+                _log.LogInformation("Floating readout had lost topmost, restored");
+            }
+
             return;
         }
 
@@ -187,7 +199,36 @@ internal sealed class ReadoutHost : IDisposable
             return;
         }
 
+        FindElements();
         Place();
+    }
+
+    // Only for the left side. Off the UI thread, the answer places the readout when it comes.
+    private void FindElements()
+    {
+        if (_settings is not { ReadoutDocked: true, ReadoutSide: ReadoutSide.Left } || _bar == 0
+            || _finding || DateTime.UtcNow - _elementsAt < ElementsInterval)
+        {
+            return;
+        }
+
+        _finding = true;
+        var bar = _bar;
+        Task.Run(() => TaskbarElements.Find(bar)).ContinueWith(
+            task =>
+            {
+                _finding = false;
+                _elementsAt = DateTime.UtcNow;
+                var found = task.IsCompletedSuccessfully ? task.Result : (null, null);
+                if (found.Start.HasValue != _elements.Start.HasValue)
+                {
+                    _log.LogInformation("Taskbar start button found: {Found}, widgets button: {Widgets}", found.Start.HasValue, found.Widgets.HasValue);
+                }
+
+                _elements = found;
+                Place();
+            },
+            TaskScheduler.FromCurrentSynchronizationContext());
     }
 
     private void Place()
@@ -208,7 +249,7 @@ internal sealed class ReadoutHost : IDisposable
         var width = (int)Math.Ceiling(window.ContentWidth * scale);
         var place = window.IsEmpty || layout is not { } bar
             ? null
-            : ReadoutPlacement.Docked(bar.Bar, bar.Notify, width, scale);
+            : Left(bar.Bar, width, scale) ?? ReadoutPlacement.Docked(bar.Bar, bar.Notify, width, scale);
         if (place != _place)
         {
             _log.LogDebug("Readout placed at {Place}", place?.ToString() ?? "nothing");
@@ -217,6 +258,12 @@ internal sealed class ReadoutHost : IDisposable
 
         Taskbar.Place(window.Handle, place, width, layout?.Bar.Height ?? 1);
     }
+
+    // Without room on the left, or without the start button found, the readout keeps its place on the right.
+    private PixelRect? Left(PixelRect bar, int width, double scale) =>
+        _settings is { ReadoutSide: ReadoutSide.Left } && _elements.Start is { } start
+            ? ReadoutPlacement.DockedLeft(bar, _elements.Widgets, start, width, scale)
+            : null;
 
     private void PlaceFloating(ReadoutWindow window, AppSettings settings)
     {

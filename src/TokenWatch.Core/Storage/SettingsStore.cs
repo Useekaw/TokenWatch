@@ -23,6 +23,7 @@ public sealed record AppSettings
     public bool UnderUseNotice { get; init; }
     public bool ReadoutEnabled { get; init; } = true;
     public bool ReadoutDocked { get; init; } = true;
+    public ReadoutSide ReadoutSide { get; init; } = ReadoutSide.Right;
     public bool ReadoutFiveHour { get; init; } = true;
     public bool ReadoutWeek { get; init; }
     public bool ReadoutPace { get; init; } = true;

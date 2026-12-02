@@ -177,7 +177,15 @@ public partial class SettingsWindow : Window
                 })),
                 Row(_text.Docked, _text.DockedHint, Switch(
                     settings.ReadoutDocked,
-                    value => Change(current => current with { ReadoutDocked = value })), on)),
+                    value =>
+                    {
+                        Change(current => current with { ReadoutDocked = value });
+                        Refresh();
+                    }), on),
+                Row(_text.Side, _text.SideHint, Choice(
+                    settings.ReadoutSide,
+                    [(ReadoutSide.Left, _text.Left), (ReadoutSide.Right, _text.Right)],
+                    value => Change(current => current with { ReadoutSide = value })), on && settings.ReadoutDocked)),
             Group(
                 Row(_text.FiveHour, _text.FiveHourHint, Switch(
                     settings.ReadoutFiveHour,

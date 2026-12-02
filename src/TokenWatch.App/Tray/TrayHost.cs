@@ -1,5 +1,8 @@
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
 using H.NotifyIcon;
 using H.NotifyIcon.Core;
 using TokenWatch.App.Platform;
@@ -9,7 +12,15 @@ using TokenWatch.Core.Notifications;
 
 namespace TokenWatch.App.Tray;
 
-internal sealed class TrayHost(ShellText text, string exePath, Action open, Action openSettings, Action quit) : IDisposable
+// Docked is null while the readout is off, the menu then has no dock entry.
+internal sealed class TrayHost(
+    ShellText text,
+    string exePath,
+    Action open,
+    Action openSettings,
+    Func<bool?> docked,
+    Action toggleDock,
+    Action quit) : IDisposable
 {
     private readonly Dictionary<ToolId, TaskbarIcon> _icons = [];
     private TaskbarIcon? _app;
@@ -65,11 +76,38 @@ internal sealed class TrayHost(ShellText text, string exePath, Action open, Acti
         return true;
     }
 
-    // The same menu at the cursor, for a right click on the readout.
+    // The same menu at the cursor, for a right click on the readout. The readout never takes the focus,
+    // so the menu would neither see Esc nor a click elsewhere. It takes the foreground itself, as the tray menu
+    // does through H.NotifyIcon, and closes when any other window takes it.
     public void ShowMenu()
     {
         var menu = Menu();
         menu.Placement = PlacementMode.MousePoint;
+        ForegroundWatcher? watcher = null;
+        menu.Opened += (_, _) =>
+        {
+            if (PresentationSource.FromVisual(menu) is not HwndSource source)
+            {
+                return;
+            }
+
+            var popup = source.Handle;
+            NativeMethods.SetForegroundWindow(popup);
+            menu.Focus();
+            Keyboard.Focus(menu);
+            watcher = new ForegroundWatcher(hwnd => menu.Dispatcher.BeginInvoke(() =>
+            {
+                if (hwnd != 0 && hwnd != popup)
+                {
+                    menu.IsOpen = false;
+                }
+            }));
+        };
+        menu.Closed += (_, _) =>
+        {
+            watcher?.Dispose();
+            watcher = null;
+        };
         menu.IsOpen = true;
     }
 
@@ -116,12 +154,24 @@ internal sealed class TrayHost(ShellText text, string exePath, Action open, Acti
         var settingsItem = new MenuItem { Header = text.Settings };
         settingsItem.Click += (_, _) => openSettings();
 
+        var dockItem = new MenuItem();
+        dockItem.Click += (_, _) => toggleDock();
+
         var quitItem = new MenuItem { Header = text.Quit };
         quitItem.Click += (_, _) => quit();
 
         var menu = new ContextMenu();
         menu.Items.Add(openItem);
         menu.Items.Add(settingsItem);
+        menu.Items.Add(dockItem);
+
+        // Menus are built ahead, the readout state counts when one opens.
+        menu.Opened += (_, _) =>
+        {
+            var state = docked();
+            dockItem.Visibility = state is null ? Visibility.Collapsed : Visibility.Visible;
+            dockItem.Header = state == true ? text.Undock : text.Dock;
+        };
         menu.Items.Add(new Separator());
         menu.Items.Add(quitItem);
         return menu;
