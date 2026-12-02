@@ -281,6 +281,146 @@ public sealed class ClaudeLogScannerTests : IDisposable
         Assert.Equal(1, Output(FirstScan()));
     }
 
+    private void WriteAged(string content, string name, TimeSpan age)
+    {
+        Write(content, name);
+        File.SetLastWriteTimeUtc(Log(name), (Now - age).UtcDateTime);
+    }
+
+    [Fact]
+    public void Old_deleted_file_forgets_its_keys_but_keeps_its_buckets()
+    {
+        WriteAged(Line("m1", 1), "a.jsonl", TimeSpan.FromDays(46));
+        var scanner = FirstScan();
+
+        File.Delete(Log());
+        NextScan(scanner);
+
+        Write(Line("m1", 1), "b.jsonl");
+        NextScan(scanner);
+
+        // The copy counts again, so the key is gone; the old total stays.
+        Assert.Equal(2, Output(scanner));
+    }
+
+    [Fact]
+    public void Key_stays_known_while_another_file_still_holds_it()
+    {
+        WriteAged(Line("m1", 1), "a.jsonl", TimeSpan.FromDays(46));
+        var scanner = FirstScan();
+        Write(Line("m1", 1), "b.jsonl");
+        NextScan(scanner);
+
+        File.Delete(Log());
+        NextScan(scanner);
+
+        Write(Line("m1", 1), "c.jsonl");
+        NextScan(scanner);
+
+        Assert.Equal(1, Output(scanner));
+    }
+
+    [Fact]
+    public void Truncated_file_does_not_double_count_what_another_file_holds()
+    {
+        Write(Line("m1", 1) + Line("m2", 2));
+        Write(Line("m1", 1) + Line("m5", 5), "b.jsonl");
+        var scanner = FirstScan();
+        Assert.Equal(8, Output(scanner));
+
+        // b is rewritten with one line: shorter than its offset, so it is read again from 0.
+        Write(Line("m3", 4), "b.jsonl");
+        NextScan(scanner);
+
+        Assert.Equal(7, Output(scanner));
+    }
+
+    [Fact]
+    public void Truncated_file_books_again_what_only_it_held()
+    {
+        Write(Line("m1", 1) + Line("m2", 2));
+        Write(Line("m1", 1) + Line("m9", 8), "b.jsonl");
+        var scanner = FirstScan();
+        Assert.Equal(11, Output(scanner));
+
+        Write(Line("m9", 8), "b.jsonl");
+        NextScan(scanner);
+
+        Assert.Equal(11, Output(scanner));
+    }
+
+    [Fact]
+    public void Repeated_key_replaces_even_when_another_file_holds_it()
+    {
+        Write(Line("m1", 1), "a.jsonl");
+        Write(Line("m1", 1) + Line("m1", 5), "b.jsonl");
+
+        Assert.Equal(1, Output(FirstScan()));
+    }
+
+    [Fact]
+    public void Young_deleted_file_keeps_its_keys()
+    {
+        WriteAged(Line("m1", 1), "a.jsonl", TimeSpan.FromDays(44));
+        var scanner = FirstScan();
+
+        File.Delete(Log());
+        NextScan(scanner);
+
+        Write(Line("m1", 1), "b.jsonl");
+        NextScan(scanner);
+
+        Assert.Equal(1, Output(scanner));
+    }
+
+    [Fact]
+    public void Old_existing_file_keeps_its_keys()
+    {
+        WriteAged(Line("m1", 1), "a.jsonl", TimeSpan.FromDays(100));
+        var scanner = FirstScan();
+
+        Write(Line("m1", 1), "b.jsonl");
+        NextScan(scanner);
+
+        Assert.Equal(1, Output(scanner));
+    }
+
+    [Fact]
+    public void Pruning_keeps_the_totals_across_a_restart()
+    {
+        WriteAged(Line("m1", 1) + Line("m2", 2), "a.jsonl", TimeSpan.FromDays(46));
+        var scanner = FirstScan();
+        File.Delete(Log());
+        NextScan(scanner);
+        Assert.Equal(3, Output(scanner));
+
+        var restarted = FirstScan();
+        Assert.Equal(3, Output(restarted));
+
+        Write(Line("m3", 4), "b.jsonl");
+        NextScan(restarted);
+        Assert.Equal(7, Output(restarted));
+    }
+
+    [Fact]
+    public void Cancelled_scan_prunes_nothing()
+    {
+        WriteAged(Line("m1", 1), "a.jsonl", TimeSpan.FromDays(46));
+        var scanner = FirstScan();
+        File.Delete(Log());
+        var saved = File.ReadAllText(_context.Paths.ClaudeParseCache);
+
+        _clock.Advance(ClaudeLogScanner.Interval);
+        scanner.ScanIfDue(new CancellationToken(canceled: true));
+
+        Assert.Equal(saved, File.ReadAllText(_context.Paths.ClaudeParseCache));
+
+        // The next complete scan prunes.
+        NextScan(scanner);
+        Assert.NotEqual(saved, File.ReadAllText(_context.Paths.ClaudeParseCache));
+        Assert.Equal(1, Output(scanner));
+    }
+
     [Fact]
     public void Cache_values_are_there_before_the_first_scan()
     {

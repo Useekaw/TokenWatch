@@ -16,6 +16,9 @@ public sealed class ClaudeLogScanner
 
     private const int KeyLength = 16;
 
+    // Sits safely above Claude Code's 30-day log retention.
+    private static readonly TimeSpan KeyRetention = TimeSpan.FromDays(45);
+
     private static readonly EnumerationOptions AllLogs = new()
     {
         RecurseSubdirectories = true,
@@ -70,7 +73,9 @@ public sealed class ClaudeLogScanner
         var changed = false;
 
         // Ordinal order keeps the result stable when the same line sits in two files.
-        foreach (var path in LogFiles().Order(StringComparer.Ordinal))
+        var paths = LogFiles().Order(StringComparer.Ordinal).ToList();
+
+        foreach (var path in paths)
         {
             if (ct.IsCancellationRequested)
             {
@@ -80,11 +85,43 @@ public sealed class ClaudeLogScanner
             changed |= ScanFile(path);
         }
 
+        if (!ct.IsCancellationRequested)
+        {
+            changed |= PruneKeys(paths);
+        }
+
         if (changed)
         {
             _days = Merge(_cache);
             Save();
         }
+    }
+
+    // Deleted logs lose their dedupe data after a while, their day totals stay.
+    private bool PruneKeys(List<string> found)
+    {
+        var present = found.ToHashSet();
+        var limit = _context.Clock.GetUtcNow().UtcDateTime - KeyRetention;
+        var pruned = false;
+
+        foreach (var (path, file) in _cache.Files)
+        {
+            if (file.ModifiedUtc >= limit || present.Contains(path) || (file.Keys.Count == 0 && file.Last is null))
+            {
+                continue;
+            }
+
+            file.Keys.Clear();
+            file.Last = null;
+            pruned = true;
+        }
+
+        if (pruned)
+        {
+            RebuildSeen();
+        }
+
+        return pruned;
     }
 
     private IEnumerable<string> LogFiles()
@@ -138,11 +175,18 @@ public sealed class ClaudeLogScanner
 
     private void Forget(CachedFile file)
     {
-        _seen.ExceptWith(file.Keys);
         file.Keys.Clear();
         file.Days.Clear();
         file.Last = null;
         file.Offset = 0;
+        RebuildSeen();
+    }
+
+    // A key may sit in several files, it stays known while any of them holds it.
+    private void RebuildSeen()
+    {
+        _seen.Clear();
+        _seen.UnionWith(_cache.Files.Values.SelectMany(file => file.Keys));
     }
 
     private void Book(CachedFile file, ClaudeLogEntry entry)
@@ -161,13 +205,15 @@ public sealed class ClaudeLogScanner
         {
             Remove(file, last);
         }
-        else if (_seen.Add(key))
-        {
-            file.Keys.Add(key);
-        }
         else
         {
-            return;
+            // Every keyed message is recorded in its file, booked or not, so it outlives the file that booked it.
+            file.Keys.Add(key);
+
+            if (!_seen.Add(key))
+            {
+                return;
+            }
         }
 
         Add(file, day, entry.Model, entry.Usage);
