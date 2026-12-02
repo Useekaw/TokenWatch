@@ -33,7 +33,8 @@ public sealed class AppSettingsTests : IDisposable
     [Fact]
     public void Unreadable_file_is_not_overwritten_but_the_change_holds()
     {
-        if (OperatingSystem.IsWindows())
+        // Root reads a file whatever its mode says, as in CI containers.
+        if (OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess)
         {
             return;
         }

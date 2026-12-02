@@ -106,7 +106,8 @@ public sealed class ErrorLoggingTests : IDisposable
     [Fact]
     public void Unreadable_settings_file_logs_a_warning_once()
     {
-        if (OperatingSystem.IsWindows())
+        // Root reads a file whatever its mode says, as in CI containers.
+        if (OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess)
         {
             return;
         }
@@ -126,7 +127,8 @@ public sealed class ErrorLoggingTests : IDisposable
     [Fact]
     public void Unreadable_history_file_logs_a_warning()
     {
-        if (OperatingSystem.IsWindows())
+        // Root reads a file whatever its mode says, as in CI containers.
+        if (OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess)
         {
             return;
         }
@@ -143,7 +145,8 @@ public sealed class ErrorLoggingTests : IDisposable
     [Fact]
     public void A_file_that_reads_again_logs_the_recovery()
     {
-        if (OperatingSystem.IsWindows())
+        // Root reads a file whatever its mode says, as in CI containers.
+        if (OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess)
         {
             return;
         }
@@ -311,7 +314,8 @@ public sealed class ErrorLoggingTests : IDisposable
     [Fact]
     public async Task Unreadable_claude_credentials_log_a_warning()
     {
-        if (OperatingSystem.IsWindows())
+        // Root reads a file whatever its mode says, as in CI containers.
+        if (OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess)
         {
             return;
         }
@@ -345,7 +349,8 @@ public sealed class ErrorLoggingTests : IDisposable
     [Fact]
     public void Unreadable_codex_config_is_logged_once_for_every_loop()
     {
-        if (OperatingSystem.IsWindows())
+        // Root reads a file whatever its mode says, as in CI containers.
+        if (OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess)
         {
             return;
         }

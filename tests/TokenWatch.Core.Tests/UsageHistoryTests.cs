@@ -480,7 +480,8 @@ public sealed class UsageHistoryTests : IDisposable
     [Fact]
     public void Unreadable_files_are_not_overwritten()
     {
-        if (OperatingSystem.IsWindows())
+        // Root reads a file whatever its mode says, as in CI containers.
+        if (OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess)
         {
             return;
         }
