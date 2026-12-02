@@ -1,6 +1,4 @@
-using System.Net;
 using System.Net.NetworkInformation;
-using System.Net.Sockets;
 using System.Windows.Threading;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
@@ -49,21 +47,7 @@ internal sealed class PauseWatcher : IDisposable
         NetworkInterface.GetAllNetworkInterfaces().Any(adapter =>
             adapter.OperationalStatus == OperationalStatus.Up
             && adapter.NetworkInterfaceType != NetworkInterfaceType.Loopback
-            && adapter.GetIPProperties().UnicastAddresses.Any(unicast => IsRoutable(unicast.Address)));
-
-    private static bool IsRoutable(IPAddress address)
-    {
-        const byte linkLocalFirst = 169;
-        const byte linkLocalSecond = 254;
-
-        if (address.AddressFamily == AddressFamily.InterNetworkV6)
-        {
-            return !address.IsIPv6LinkLocal;
-        }
-
-        var bytes = address.GetAddressBytes();
-        return bytes is not [linkLocalFirst, linkLocalSecond, ..];
-    }
+            && adapter.GetIPProperties().UnicastAddresses.Any(unicast => NetworkAddresses.IsRoutable(unicast.Address)));
 
     private static bool IsBatterySaverOn() =>
         NativeMethods.GetSystemPowerStatus(out var status) && status.SystemStatusFlag == BatterySaverOn;
