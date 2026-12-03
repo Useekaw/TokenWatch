@@ -6,9 +6,10 @@ using TokenWatch.Core.Models;
 
 namespace TokenWatch.Core.Display;
 
-// A one-colour icon from an SVG file such as those of Simple Icons: its view box and the outlines of its filled paths.
-// Other shapes, styles and transforms are ignored. The paths come back in a form the WPF parser reads, with nonzero fill as in SVG.
-public sealed record SvgIcon(double Left, double Top, double Width, double Height, IReadOnlyList<string> Paths)
+// An icon from an SVG file such as those of Simple Icons: its view box and the outlines of its filled paths with their fill.
+// Other shapes, gradients, transforms and opacity are ignored. The paths come back in a form the WPF parser reads, with nonzero fill as in SVG.
+// Fills line up with the paths: a colour as #RRGGBB, #AARRGGBB or a colour name, or null where the text colour should stand.
+public sealed record SvgIcon(double Left, double Top, double Width, double Height, IReadOnlyList<string> Paths, IReadOnlyList<string?> Fills)
 {
     public const int MaxCharacters = 256 * 1024;
 
@@ -42,13 +43,86 @@ public sealed record SvgIcon(double Left, double Top, double Width, double Heigh
 
         var paths = root.Descendants()
             .Where(element => element.Name.LocalName == "path")
-            .Where(element => (string?)element.Attribute("fill") != "none")
             .Where(element => !element.Ancestors().Any(parent => Hidden.Contains(parent.Name.LocalName)))
-            .Select(element => (string?)element.Attribute("d") is { } data ? NormalizePath(data) : null)
-            .OfType<string>()
+            .Select(element => (Element: element, Fill: FillOf(element)))
+            .Where(path => path.Fill != "none")
+            .Select(path => (Data: (string?)path.Element.Attribute("d") is { } data ? NormalizePath(data) : null, path.Fill))
+            .Where(path => path.Data is not null)
             .ToList();
 
-        return paths.Count == 0 ? null : new SvgIcon(box.Left, box.Top, box.Width, box.Height, paths);
+        return paths.Count == 0
+            ? null
+            : new SvgIcon(box.Left, box.Top, box.Width, box.Height, paths.Select(path => path.Data!).ToList(), paths.Select(path => Color(path.Fill)).ToList());
+    }
+
+    // The nearest fill wins, a style declaration over the attribute of the same element, as in SVG.
+    private static string? FillOf(XElement element)
+    {
+        for (var current = element; current is not null; current = current.Parent)
+        {
+            var fill = StyleFill((string?)current.Attribute("style")) ?? ((string?)current.Attribute("fill"))?.Trim();
+            if (!string.IsNullOrEmpty(fill) && fill != "inherit")
+            {
+                return fill;
+            }
+        }
+
+        return null;
+    }
+
+    private static string? StyleFill(string? style) => style?
+        .Split(';')
+        .Select(declaration => declaration.Split(':', 2))
+        .Where(pair => pair.Length == 2 && pair[0].Trim() == "fill")
+        .Select(pair => pair[1].Replace("!important", "", StringComparison.Ordinal).Trim())
+        .LastOrDefault();
+
+    // Null for no fill, currentColor, gradients and anything unreadable: those take the text colour.
+    public static string? Color(string? fill)
+    {
+        var value = fill?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(value))
+        {
+            return null;
+        }
+
+        if (value.StartsWith('#'))
+        {
+            var hex = value[1..];
+            if (!hex.All(char.IsAsciiHexDigit))
+            {
+                return null;
+            }
+
+            // SVG puts the alpha last, WPF first.
+            return hex.Length switch
+            {
+                3 => $"#{hex[0]}{hex[0]}{hex[1]}{hex[1]}{hex[2]}{hex[2]}".ToUpperInvariant(),
+                4 => $"#{hex[3]}{hex[3]}{hex[0]}{hex[0]}{hex[1]}{hex[1]}{hex[2]}{hex[2]}".ToUpperInvariant(),
+                6 => $"#{hex}".ToUpperInvariant(),
+                8 => $"#{hex[6..]}{hex[..6]}".ToUpperInvariant(),
+                _ => null,
+            };
+        }
+
+        if (value.StartsWith("rgb(", StringComparison.Ordinal) && value.EndsWith(')'))
+        {
+            var parts = value[4..^1].Split([',', ' '], StringSplitOptions.RemoveEmptyEntries);
+            var channels = parts.Select(Channel).ToArray();
+            return channels.Length == 3 && channels.All(channel => channel is not null)
+                ? $"#{channels[0]:X2}{channels[1]:X2}{channels[2]:X2}"
+                : null;
+        }
+
+        return value is not ("currentcolor" or "transparent") && value.All(char.IsAsciiLetterLower) ? value : null;
+    }
+
+    private static int? Channel(string part)
+    {
+        var percent = part.EndsWith('%');
+        return Number(percent ? part[..^1] : part) is { } number
+            ? (int)Math.Round(Math.Clamp(percent ? number * 255 / 100 : number, 0, 255), MidpointRounding.AwayFromZero)
+            : null;
     }
 
     // SVG allows "1.2.3", "-1-2" and arc flags glued to the next number ("a1 1 0 011 1"), WPF does not.

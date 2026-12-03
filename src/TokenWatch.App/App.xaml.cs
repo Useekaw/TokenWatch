@@ -131,6 +131,7 @@ public partial class App : Application
         }
 
         Logo.Load(iconPaths, _log);
+        Logo.Colors = settings.Current.IconColors;
         _theme = new ThemeManager(this, settings.Current.ColorScheme);
 
         var coordinator = _coordinator;
@@ -198,6 +199,7 @@ public partial class App : Application
         settings.Changed += current => _options = _options with { WorkWeek = current.WorkWeek(_options.TimeZone) };
         settings.Changed += current => coordinator.SetDisabled(current.DisabledTools());
         settings.Changed += current => _theme.SetScheme(current.ColorScheme);
+        settings.Changed += current => Logo.Colors = current.IconColors;
         settings.Changed += _ => Redraw();
         // A fake run never touches the Run key, its settings live apart from the real ones.
         if (fake is null)

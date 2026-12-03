@@ -462,6 +462,32 @@ public sealed class AppSettingsTests : IDisposable
     }
 
     [Fact]
+    public void Icon_colors_default_to_monochrome() =>
+        Assert.Equal(IconColors.Monochrome, LoadFrom("""{ "PopoverPinned": true }""").IconColors);
+
+    [Fact]
+    public void Icon_colors_survive_a_round_trip()
+    {
+        var store = new SettingsStore(_paths);
+        var settings = new AppSettings { IconColors = IconColors.Original };
+
+        store.Save(settings);
+
+        Assert.Equal(settings, new SettingsStore(_paths).Load());
+    }
+
+    [Theory]
+    [InlineData("\"Rainbow\"")]
+    [InlineData("5")]
+    public void Broken_icon_colors_fall_back_alone(string value)
+    {
+        var settings = LoadFrom($$"""{ "IconColors": {{value}}, "PopoverPinned": true }""");
+
+        Assert.Equal(IconColors.Monochrome, settings.IconColors);
+        Assert.True(settings.PopoverPinned);
+    }
+
+    [Fact]
     public void Icons_live_in_their_own_folder()
     {
         Assert.Equal(Path.Combine(_paths.Root, "icons"), _paths.Icons);

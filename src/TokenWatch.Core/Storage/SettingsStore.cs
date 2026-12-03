@@ -40,6 +40,7 @@ public sealed record AppSettings
     public bool StartWithWindows { get; init; }
     public bool TrayNumbers { get; init; } = true;
     public ColorScheme ColorScheme { get; init; } = ColorScheme.Windows11;
+    public IconColors IconColors { get; init; } = IconColors.Monochrome;
 
     // At least one tool stays on, otherwise no tray icon would be left to reach the app.
     public IReadOnlySet<ToolId> DisabledTools()

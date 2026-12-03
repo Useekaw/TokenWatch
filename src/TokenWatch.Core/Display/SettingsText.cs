@@ -80,6 +80,10 @@ public sealed record SettingsText(
     string Icons,
     Func<string, string> IconsHint,
     string OpenFolder,
+    string IconColors,
+    string IconColorsHint,
+    string OneColour,
+    string Original,
     string Trademarks,
     Func<SignInSource, string> Source)
 {
@@ -159,8 +163,12 @@ public sealed record SettingsText(
         Windows11: "Windows 11",
         Gruvbox: "Gruvbox Material",
         Icons: "Eigene Icons",
-        IconsHint: folder => $"Statt der Buchstaben zeigt TokenWatch claude, codex und copilot als .svg oder .png aus {folder}. SVG wird einfarbig in der Textfarbe gezeichnet. Wirkt nach einem Neustart.",
+        IconsHint: folder => $"Statt der Buchstaben zeigt TokenWatch claude, codex und copilot als .svg oder .png aus {folder}. Neue Dateien wirken nach einem Neustart.",
         OpenFolder: "Ordner öffnen",
+        IconColors: "Farben der Icons",
+        IconColorsHint: "Einfarbig in der Textfarbe oder in den Farben der Datei. Flächen ohne eigene Farbe nehmen die Textfarbe.",
+        OneColour: "Einfarbig",
+        Original: "Original",
         Trademarks: "TokenWatch ist ein unabhängiges Projekt und steht in keiner Verbindung zu Anthropic, OpenAI, GitHub oder Microsoft. Claude ist eine Marke von Anthropic, PBC. OpenAI und Codex sind Marken von OpenAI. GitHub und GitHub Copilot sind Marken von GitHub, Inc. Alle Marken gehören ihren Inhabern. TokenWatch liefert keine Logos dieser Marken mit.",
         Source: source => source switch
         {
@@ -250,8 +258,12 @@ public sealed record SettingsText(
         Windows11: "Windows 11",
         Gruvbox: "Gruvbox Material",
         Icons: "Own icons",
-        IconsHint: folder => $"Instead of the letters, TokenWatch shows claude, codex and copilot as .svg or .png from {folder}. SVG is drawn in one colour, the text colour. Takes effect after a restart.",
+        IconsHint: folder => $"Instead of the letters, TokenWatch shows claude, codex and copilot as .svg or .png from {folder}. New files take effect after a restart.",
         OpenFolder: "Open folder",
+        IconColors: "Icon colours",
+        IconColorsHint: "In one colour, the text colour, or in the colours of the file. Shapes without a colour of their own take the text colour.",
+        OneColour: "One colour",
+        Original: "Original",
         Trademarks: "TokenWatch is an independent project and not affiliated with Anthropic, OpenAI, GitHub or Microsoft. Claude is a trademark of Anthropic, PBC. OpenAI and Codex are trademarks of OpenAI. GitHub and GitHub Copilot are trademarks of GitHub, Inc. All trademarks belong to their owners. TokenWatch ships no logos of these brands.",
         Source: source => source switch
         {

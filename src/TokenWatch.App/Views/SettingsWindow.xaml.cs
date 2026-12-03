@@ -165,7 +165,11 @@ public partial class SettingsWindow : Window
                     settings.ColorScheme,
                     [(ColorScheme.Windows11, _text.Windows11), (ColorScheme.Gruvbox, _text.Gruvbox)],
                     value => Change(current => current with { ColorScheme = value }))),
-                Row(_text.Icons, _text.IconsHint(_iconFolder), PushButton(_text.OpenFolder, OpenIconFolder))),
+                Row(_text.Icons, _text.IconsHint(_iconFolder), PushButton(_text.OpenFolder, OpenIconFolder)),
+                Row(_text.IconColors, _text.IconColorsHint, Choice(
+                    settings.IconColors,
+                    [(IconColors.Monochrome, _text.OneColour), (IconColors.Original, _text.Original)],
+                    value => Change(current => current with { IconColors = value })))),
             Group(Row(_text.TrayNumbers, _text.TrayNumbersHint, Switch(
                 settings.TrayNumbers,
                 value => Change(current => current with { TrayNumbers = value })))),

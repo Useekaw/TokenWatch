@@ -52,7 +52,8 @@ internal sealed class ReadoutHost : IDisposable
             taskbarIsLight,
             settings.ReadoutMonochrome,
             settings.ReadoutTextSize,
-            settings.ColorScheme);
+            settings.ColorScheme,
+            settings.IconColors);
 
         var placementChanged = _settings is not { } old
             || old.ReadoutEnabled != settings.ReadoutEnabled

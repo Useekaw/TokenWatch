@@ -15,7 +15,8 @@ public sealed record ReadoutLook(
     bool TaskbarIsLight,
     bool Monochrome,
     ReadoutTextSize Size,
-    ColorScheme Scheme);
+    ColorScheme Scheme,
+    IconColors Icons);
 
 // One window per placement: docked it becomes a child of the taskbar, floating it is a small topmost tool window.
 // Colours follow the taskbar theme like the tray icons, in the tones of the colour scheme.

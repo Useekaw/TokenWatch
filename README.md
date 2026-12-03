@@ -52,8 +52,9 @@ Ist Smart App Control aktiv, startet eine unsignierte Exe gar nicht.
 
 TokenWatch liefert keine Logos der Tools mit, sondern zeigt die Buchstaben `Cl`, `Cx` und `Cp`. Eigene Icons kommen als `claude`, `codex` und `copilot` mit Endung `.svg` oder `.png` nach `%APPDATA%\TokenWatch\icons`; „Einstellungen → Anzeige → Ordner öffnen“ legt den Ordner an. Die App liest sie beim Start.
 
-- SVG wird einfarbig in der Textfarbe gezeichnet. Es braucht eine `viewBox` und gefüllte `path`-Elemente, wie die Dateien von [Simple Icons](https://simpleicons.org). Höchstens 256 KB.
-- PNG erscheint in seinen eigenen Farben, höchstens 1 MB.
+- SVG braucht eine `viewBox` und gefüllte `path`-Elemente, wie die Dateien von [Simple Icons](https://simpleicons.org). Höchstens 256 KB.
+- PNG höchstens 1 MB.
+- „Einstellungen → Anzeige → Farben der Icons“ wählt zwischen einfarbig in der Textfarbe (Standard) und den Farben der Datei. Im SVG zählen `fill` als Attribut oder Style, auch geerbt von `<g>`, als `#rgb`, `#rrggbb`, `rgb()` oder Farbname. Pfade ohne eigene Farbe, mit `currentColor` oder Verlauf nehmen die Textfarbe. Ein PNG wird einfarbig zur Silhouette.
 
 Ob du ein Logo verwenden darfst, regeln die Markenrichtlinien des jeweiligen Herstellers.
 

@@ -15,7 +15,8 @@ using TokenWatch.Core.Storage;
 namespace TokenWatch.App.Views;
 
 // Tool marks and own icons. TokenWatch ships no brand marks: a tool shows the icon file the user put into
-// the icons folder, otherwise its two letters in a field. Own icons sit on a 24 grid and draw in one colour like text.
+// the icons folder, otherwise its two letters in a field. Icon files draw in one colour like text or in their own colours,
+// as the setting says. Own icons sit on a 24 grid and draw in one colour like text.
 public static class Logo
 {
     private const double Grid = 24;
@@ -27,6 +28,9 @@ public static class Logo
     private const double GlyphFont = 13;
 
     private static readonly Dictionary<ToolId, object> Custom = [];
+
+    // Callers draw anew after a change, so it takes effect without a restart.
+    public static IconColors Colors { get; set; }
 
     // Read once at start, a changed file takes a restart.
     public static void Load(StoragePaths paths, ILogger log)
@@ -47,10 +51,12 @@ public static class Logo
         log.LogInformation("Own icons: {Tools}", Custom.Count == 0 ? "none" : string.Join(", ", Custom.Keys));
     }
 
-    public static FrameworkElement Of(ToolId tool, double size, Brush? fill = null) => Custom.GetValueOrDefault(tool) switch
+    public static FrameworkElement Of(ToolId tool, double size, Brush? fill = null) => (Custom.GetValueOrDefault(tool), Colors) switch
     {
-        SvgMark mark => Outline(mark.Geometry, mark.Width, mark.Height, size, fill),
-        ImageSource image => Picture(image, size),
+        (SvgMark mark, IconColors.Original) => Coloured(mark, size, fill),
+        (SvgMark mark, _) => Outline(mark.Geometry, mark.Width, mark.Height, size, fill),
+        (ImageSource image, IconColors.Original) => Picture(image, size),
+        (ImageSource image, _) => Silhouette(image, size, fill),
         _ => Glyph(tool, size, fill),
     };
 
@@ -58,21 +64,37 @@ public static class Logo
     public static FrameworkElement Icon(string key, double size, Brush? fill = null) =>
         Outline((Geometry)Application.Current.FindResource(key), Grid, Grid, size, fill);
 
-    private static Viewbox Outline(Geometry geometry, double width, double height, double size, Brush? fill)
+    private static Viewbox Outline(Geometry geometry, double width, double height, double size, Brush? fill) =>
+        Box([Shape(geometry, fill)], width, height, size);
+
+    // In file order, so later paths cover earlier ones as in SVG. A path without its own colour takes the fill or text colour.
+    private static Viewbox Coloured(SvgMark mark, double size, Brush? fill) =>
+        Box(mark.Parts.Select(part => Shape(part.Geometry, part.Fill ?? fill)), mark.Width, mark.Height, size);
+
+    private static System.Windows.Shapes.Path Shape(Geometry geometry, Brush? fill)
     {
         var path = new System.Windows.Shapes.Path { Data = geometry };
         if (fill is null)
         {
-            path.SetBinding(Shape.FillProperty, new Binding { Path = new PropertyPath(TextElement.ForegroundProperty), RelativeSource = RelativeSource.Self });
+            path.SetBinding(System.Windows.Shapes.Shape.FillProperty, new Binding { Path = new PropertyPath(TextElement.ForegroundProperty), RelativeSource = RelativeSource.Self });
         }
         else
         {
             path.Fill = fill;
         }
 
-        // The canvas keeps the view box, so every mark scales the same and keeps its own margins.
+        return path;
+    }
+
+    // The canvas keeps the view box, so every mark scales the same and keeps its own margins.
+    private static Viewbox Box(IEnumerable<System.Windows.Shapes.Path> paths, double width, double height, double size)
+    {
         var canvas = new Canvas { Width = width, Height = height };
-        canvas.Children.Add(path);
+        foreach (var path in paths)
+        {
+            canvas.Children.Add(path);
+        }
+
         return new Viewbox { Width = size, Height = size, Child = canvas, SnapsToDevicePixels = true };
     }
 
@@ -81,6 +103,22 @@ public static class Logo
         var picture = new Image { Source = image, Width = size, Height = size, Stretch = Stretch.Uniform };
         RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
         return picture;
+    }
+
+    // The picture as a mask: its opaque pixels in the fill or text colour.
+    private static Rectangle Silhouette(ImageSource image, double size, Brush? fill)
+    {
+        var shape = new Rectangle { Width = size, Height = size, OpacityMask = new ImageBrush(image) { Stretch = Stretch.Uniform } };
+        if (fill is null)
+        {
+            shape.SetBinding(System.Windows.Shapes.Shape.FillProperty, new Binding { Path = new PropertyPath(TextElement.ForegroundProperty), RelativeSource = RelativeSource.Self });
+        }
+        else
+        {
+            shape.Fill = fill;
+        }
+
+        return shape;
     }
 
     // As high as an icon, as wide as the letters need.
@@ -134,20 +172,48 @@ public static class Logo
                 return null;
             }
 
-            var group = new GeometryGroup { FillRule = FillRule.Nonzero, Transform = new TranslateTransform(-icon.Left, -icon.Top) };
-            foreach (var data in icon.Paths)
+            var shift = new TranslateTransform(-icon.Left, -icon.Top);
+            shift.Freeze();
+            var group = new GeometryGroup { FillRule = FillRule.Nonzero, Transform = shift };
+            var parts = new List<SvgPart>();
+            foreach (var (data, colour) in icon.Paths.Zip(icon.Fills))
             {
-                group.Children.Add(Geometry.Parse(data));
+                var geometry = Geometry.Parse(data);
+                group.Children.Add(geometry);
+
+                var part = geometry.CloneCurrentValue();
+                part.Transform = shift;
+                part.Freeze();
+                parts.Add(new SvgPart(part, Paint(colour)));
             }
 
             group.Freeze();
-            return new SvgMark(group, icon.Width, icon.Height);
+            return new SvgMark(group, parts, icon.Width, icon.Height);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or FormatException)
         {
             log.LogWarning("Icon {File} not loaded: {Error}", IoPath.GetFileName(file), exception.GetType().Name);
             return null;
         }
+    }
+
+    private static SolidColorBrush? Paint(string? colour)
+    {
+        try
+        {
+            if (colour is not null && ColorConverter.ConvertFromString(colour) is Color value)
+            {
+                var brush = new SolidColorBrush(value);
+                brush.Freeze();
+                return brush;
+            }
+        }
+        catch (FormatException)
+        {
+            // An unknown colour name takes the text colour.
+        }
+
+        return null;
     }
 
     private static BitmapImage? LoadPng(string file, ILogger log)
@@ -183,5 +249,7 @@ public static class Logo
         }
     }
 
-    private sealed record SvgMark(Geometry Geometry, double Width, double Height);
+    private sealed record SvgMark(Geometry Geometry, IReadOnlyList<SvgPart> Parts, double Width, double Height);
+
+    private sealed record SvgPart(Geometry Geometry, Brush? Fill);
 }

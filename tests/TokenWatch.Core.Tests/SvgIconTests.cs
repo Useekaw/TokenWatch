@@ -31,6 +31,46 @@ public sealed class SvgIconTests
     }
 
     [Fact]
+    public void Reads_the_fill_of_each_path()
+    {
+        var icon = SvgIcon.Parse("""
+            <svg viewBox="0 0 10 10">
+              <path d="M0 0h1" fill="#D97757"/>
+              <path d="M1 1h1" style="stroke:red; fill: #fff"/>
+              <g fill="rgb(16, 163, 127)"><path d="M2 2h1"/></g>
+              <path d="M3 3h1"/>
+              <path d="M4 4h1" fill="currentColor"/>
+              <path d="M5 5h1" fill="url(#gradient)"/>
+            </svg>
+            """);
+
+        Assert.Equal(["#D97757", "#FFFFFF", "#10A37F", null, null, null], icon!.Fills);
+    }
+
+    [Fact]
+    public void Skips_paths_under_a_group_without_fill()
+    {
+        var icon = SvgIcon.Parse("""<svg viewBox="0 0 10 10"><g fill="none"><path d="M0 0h1"/></g><path d="M4 4h1"/></svg>""");
+
+        Assert.Equal(["F1 M 4 4 h 1"], icon!.Paths);
+    }
+
+    [Theory]
+    [InlineData("#abc", "#AABBCC")]
+    [InlineData("#11223380", "#80112233")]
+    [InlineData("#1234", "#44112233")]
+    [InlineData("rgb(100%, 0%, 50%)", "#FF0080")]
+    [InlineData(" Orange ", "orange")]
+    [InlineData("#12345", null)]
+    [InlineData("#ggg", null)]
+    [InlineData("rgb(1, 2)", null)]
+    [InlineData("transparent", null)]
+    [InlineData("hsl(0, 0%, 0%)", null)]
+    [InlineData(null, null)]
+    public void Turns_svg_colours_into_wpf_colours(string? fill, string? colour) =>
+        Assert.Equal(colour, SvgIcon.Color(fill));
+
+    [Fact]
     public void Falls_back_to_width_and_height()
     {
         var icon = SvgIcon.Parse("""<svg width="32px" height="16"><path d="M0 0L1 1"/></svg>""");
