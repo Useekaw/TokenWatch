@@ -1,3 +1,4 @@
+using System.Globalization;
 using TokenWatch.Core.Display;
 using TokenWatch.Core.Models;
 using TokenWatch.Core.Notifications;
@@ -122,7 +123,7 @@ public sealed class AppSettingsTests : IDisposable
     {
         var settings = new AppSettings();
 
-        Assert.Equal(Language.German, settings.Language);
+        Assert.Equal(LanguageChoice.System, settings.Language);
         Assert.False(settings.HotkeyEnabled);
         Assert.Equal(DayOfWeek.Monday, settings.WeekStart);
         Assert.True(settings.NotificationsEnabled);
@@ -137,7 +138,7 @@ public sealed class AppSettingsTests : IDisposable
         var store = new SettingsStore(_paths);
         var settings = new AppSettings
         {
-            Language = Language.English,
+            Language = LanguageChoice.English,
             HotkeyEnabled = true,
             WeekStart = DayOfWeek.Sunday,
             NotificationsEnabled = false,
@@ -337,7 +338,7 @@ public sealed class AppSettingsTests : IDisposable
         var settings = LoadFrom("""{ "WeekStart": 99, "Language": 7, "ThresholdMode": 5, "PopoverPinned": true }""");
 
         Assert.Equal(DayOfWeek.Monday, settings.WeekStart);
-        Assert.Equal(Language.German, settings.Language);
+        Assert.Equal(LanguageChoice.System, settings.Language);
         Assert.Equal(ThresholdMode.SeventyNinety, settings.ThresholdMode);
         Assert.True(settings.PopoverPinned);
     }
@@ -348,7 +349,7 @@ public sealed class AppSettingsTests : IDisposable
         var settings = LoadFrom("""{ "ResetNotice": null, "Language": null, "HotkeyEnabled": true }""");
 
         Assert.True(settings.ResetNotice);
-        Assert.Equal(Language.German, settings.Language);
+        Assert.Equal(LanguageChoice.System, settings.Language);
         Assert.True(settings.HotkeyEnabled);
     }
 
@@ -432,6 +433,36 @@ public sealed class AppSettingsTests : IDisposable
 
         Assert.Empty(settings.DisabledTools());
         Assert.True(settings.IsEnabled(ToolId.Claude));
+    }
+
+    [Theory]
+    [InlineData("German", LanguageChoice.German)]
+    [InlineData("English", LanguageChoice.English)]
+    [InlineData("System", LanguageChoice.System)]
+    public void A_stored_language_stays(string value, LanguageChoice expected) =>
+        Assert.Equal(expected, LoadFrom($$"""{ "Language": "{{value}}" }""").Language);
+
+    [Fact]
+    public void Language_follows_windows_without_a_stored_value() =>
+        Assert.Equal(LanguageChoice.System, LoadFrom("""{ "PopoverPinned": true }""").Language);
+
+    [Theory]
+    [InlineData("de-AT", Language.German)]
+    [InlineData("de-DE", Language.German)]
+    [InlineData("de", Language.German)]
+    [InlineData("en-US", Language.English)]
+    [InlineData("fr-FR", Language.English)]
+    [InlineData("", Language.English)]
+    public void System_language_follows_the_culture(string culture, Language expected) =>
+        Assert.Equal(expected, LanguageChoice.System.Resolve(new CultureInfo(culture)));
+
+    [Theory]
+    [InlineData(LanguageChoice.German, Language.German)]
+    [InlineData(LanguageChoice.English, Language.English)]
+    public void A_chosen_language_ignores_the_culture(LanguageChoice choice, Language expected)
+    {
+        Assert.Equal(expected, choice.Resolve(new CultureInfo("de-AT")));
+        Assert.Equal(expected, choice.Resolve(new CultureInfo("en-US")));
     }
 
     [Fact]

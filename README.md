@@ -28,7 +28,7 @@ When one tool runs low and another still has room, the overview suggests switchi
 | **Tray icons** | One program icon and, optionally, one icon per tool with its percentage. The colour shows the danger level. |
 | **Popover** | The main view: an overview of all tools and, per tool, limit cards with pace marker, projection and reset, plus pace history, daily usage and, for Claude, token usage and cost. Can be pinned. |
 | **Notifications** | Windows notifications at 70 and 90 % (or every 10 %), after a reset and, if wanted, on under-use. Can be muted until the next reset. |
-| **Settings** | Language (German, English), autostart, work days, readout, colour scheme, own icons, notifications, turning tools on and off. |
+| **Settings** | Language (same as Windows, German, English), autostart, work days, readout, colour scheme, own icons, notifications, turning tools on and off. |
 
 **Danger levels:**
 
@@ -115,7 +115,7 @@ If you did not remove the mark, choose "More info" and then "Run anyway" in the 
 
 Windows puts new tray icons in the overflow behind the arrow first. Under "Settings → Personalization → Taskbar → Other system tray icons" you can show them permanently.
 
-The app starts in German. You can switch to English under "Einstellungen → Allgemein → Sprache". The change takes effect after a restart.
+The app follows the display language of Windows: German on a German Windows, English otherwise. "Settings → General → Language" sets a fixed language instead. The change takes effect after a restart.
 
 ### Update
 

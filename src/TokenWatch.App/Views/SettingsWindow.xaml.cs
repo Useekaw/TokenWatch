@@ -122,7 +122,7 @@ public partial class SettingsWindow : Window
             Group(
                 Row(_text.Language, _text.LanguageHint, Choice(
                     settings.Language,
-                    [(Core.Display.Language.German, "Deutsch"), (Core.Display.Language.English, "English")],
+                    [(LanguageChoice.System, _text.SystemLanguage), (LanguageChoice.German, "Deutsch"), (LanguageChoice.English, "English")],
                     value => Change(current => current with { Language = value }))),
                 Row(_text.Hotkey, _text.HotkeyHint, Switch(
                     settings.HotkeyEnabled,

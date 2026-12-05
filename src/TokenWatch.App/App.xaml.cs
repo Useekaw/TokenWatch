@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Windows;
@@ -92,7 +93,7 @@ public partial class App : Application
         // The language is read once, the settings window says a change needs a restart.
         _settings = new SettingsStore(paths, storageLog);
         var settings = _settings;
-        _options = new DisplayOptions(settings.Current.Language, TimeZoneInfo.Local)
+        _options = new DisplayOptions(settings.Current.Language.Resolve(CultureInfo.CurrentUICulture), TimeZoneInfo.Local)
         {
             WorkWeek = settings.Current.WorkWeek(TimeZoneInfo.Local),
         };

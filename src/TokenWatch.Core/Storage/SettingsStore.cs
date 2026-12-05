@@ -14,7 +14,7 @@ public sealed record AppSettings
     public double? PopoverBottom { get; init; }
     public DailyChartMode DailyChartMode { get; init; } = DailyChartMode.Trend;
     public int DailyChartDays { get; init; } = DailyUsageChart.DefaultRange;
-    public Language Language { get; init; } = Language.German;
+    public LanguageChoice Language { get; init; } = LanguageChoice.System;
     public bool HotkeyEnabled { get; init; }
     public DayOfWeek WeekStart { get; init; } = DayOfWeek.Monday;
     public bool NotificationsEnabled { get; init; } = true;
