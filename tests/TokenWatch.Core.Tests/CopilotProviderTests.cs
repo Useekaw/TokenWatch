@@ -137,6 +137,38 @@ public sealed class CopilotProviderTests : IDisposable
         Assert.Equal(2, _gh.Calls);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.NotFound)]
+    public async Task Rejected_token_is_not_sent_again_until_the_hold_ends(HttpStatusCode status)
+    {
+        _handler.Reply(status, "{}");
+        var first = await Refresh();
+        _handler.Reply(HttpStatusCode.OK, Usage);
+
+        _clock.Advance(CopilotProvider.RejectedHold - TimeSpan.FromSeconds(1));
+        var held = await Refresh();
+
+        Assert.Single(_handler.Requests);
+        Assert.Equal(RefreshOutcomeKind.NeedsCredential, held.Kind);
+        Assert.Equal(first.Message, held.Message);
+
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.Equal(RefreshOutcomeKind.Changed, (await Refresh()).Kind);
+    }
+
+    [Fact]
+    public async Task New_token_is_sent_at_once_after_a_rejection()
+    {
+        _handler.Reply(HttpStatusCode.Unauthorized, "{}");
+        await Refresh();
+        _handler.Reply(HttpStatusCode.OK, Usage);
+        _gh.Token = "gho_renewed";
+
+        Assert.Equal(RefreshOutcomeKind.Changed, (await Refresh()).Kind);
+    }
+
     [Fact]
     public async Task Gh_token_is_kept_between_refreshes()
     {

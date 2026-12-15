@@ -37,12 +37,12 @@ public sealed class TokenUsageTable(PricingTable pricing, Language language)
             .Select(period =>
             {
                 var usage = _report.Query(days, period, today, filter);
-                return Row(_text.PeriodLabel(period), usage.Tokens, usage.Cost);
+                return Row(_text.PeriodLabel(period), usage.Tokens, usage.Cost, usage.Models.Any(row => row.UsesDefaultPrice));
             })
             .ToList();
 
         var rows = models
-            .Select(row => Row(Short(row.Model), row.Tokens, row.Cost) with
+            .Select(row => Row(Short(row.Model), row.Tokens, row.Cost, row.UsesDefaultPrice) with
             {
                 Model = row.Model,
                 Selected = row.Model == filter,
@@ -54,10 +54,11 @@ public sealed class TokenUsageTable(PricingTable pricing, Language language)
 
     private static string Short(string model) => model.StartsWith(Prefix, StringComparison.Ordinal) ? model[Prefix.Length..] : model;
 
-    private TokenRow Row(string label, TokenUsage tokens, decimal cost) => new(
+    // A model without a price of its own is counted at the default price, the cost is marked as a guess.
+    private TokenRow Row(string label, TokenUsage tokens, decimal cost, bool guessed) => new(
         label,
         _format.CompactCount(tokens.Input),
         _format.CompactCount(tokens.Output),
         _format.CompactCount(tokens.CacheRead + tokens.CacheWrite5m + tokens.CacheWrite1h),
-        _format.Money(cost, Currency));
+        guessed ? _format.EstimatedCost(cost) : _format.Money(cost, Currency));
 }

@@ -15,7 +15,11 @@ public sealed class CopilotProvider(
 {
     private const string UsageUrl = "https://api.github.com/copilot_internal/user";
 
+    // A rejected token stays rejected for a while, no need to ask again each minute. A new token asks at once.
+    public static readonly TimeSpan RejectedHold = TimeSpan.FromMinutes(15);
+
     private readonly UiText _text = UiText.For(language);
+    private (string Token, DateTimeOffset At, RefreshOutcome Refusal)? _rejected;
 
     public CopilotCredentials Credentials { get; } =
         new(gh ?? new GhCli(), environment ?? Environment.GetEnvironmentVariable);
@@ -38,6 +42,12 @@ public sealed class CopilotProvider(
 
         context.Log.LogDebug("Copilot: token from {Source}", token.Source);
         var now = context.Clock.GetUtcNow();
+        if (_rejected is { } rejected && rejected.Token == token.Value && now - rejected.At < RejectedHold && now >= rejected.At)
+        {
+            context.Log.LogDebug("Copilot: token rejected at {At:O}, no request sent", rejected.At);
+            return rejected.Refusal;
+        }
+
         using var request = BuildRequest(token.Value);
 
         try
@@ -52,14 +62,14 @@ public sealed class CopilotProvider(
 
                 case HttpStatusCode.Unauthorized:
                     Credentials.Forget();
-                    return RefreshOutcome.NeedsCredential(_text.CopilotTokenRejected);
+                    return Reject(token, now, _text.CopilotTokenRejected);
 
                 case HttpStatusCode.Forbidden:
                     Credentials.Forget();
-                    return RefreshOutcome.NeedsCredential(_text.CopilotForbidden);
+                    return Reject(token, now, _text.CopilotForbidden);
 
                 case HttpStatusCode.NotFound:
-                    return RefreshOutcome.NeedsCredential(_text.CopilotNoSubscription);
+                    return Reject(token, now, _text.CopilotNoSubscription);
             }
 
             if (!response.IsSuccessStatusCode)
@@ -95,6 +105,13 @@ public sealed class CopilotProvider(
             context.Log.LogWarning("Copilot: request failed: {Error}", LogSafety.Describe(exception));
             return RefreshOutcome.Failed(_text.NetworkFailed);
         }
+    }
+
+    private RefreshOutcome Reject(CopilotToken token, DateTimeOffset now, string message)
+    {
+        var refusal = RefreshOutcome.NeedsCredential(message);
+        _rejected = (token.Value, now, refusal);
+        return refusal;
     }
 
     private static HttpRequestMessage BuildRequest(string token)

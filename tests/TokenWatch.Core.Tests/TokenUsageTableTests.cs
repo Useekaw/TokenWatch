@@ -93,6 +93,25 @@ public class TokenUsageTableTests
     }
 
     [Fact]
+    public void Cost_at_the_default_price_is_marked_as_a_guess()
+    {
+        var days = new Dictionary<DateOnly, IReadOnlyDictionary<string, TokenUsage>>
+        {
+            [Today] = new Dictionary<string, TokenUsage>
+            {
+                ["claude-opus-6"] = new(Input: 1_000_000),
+                ["claude-opus-5-5"] = new(Input: 1_000_000),
+            },
+        };
+
+        var table = En.Describe(days, Today, null);
+
+        Assert.Equal(["$2.00", "≈ $1.00"], table.Models.Select(row => row.Cost));
+        Assert.Equal("≈ $3.00", table.Periods[0].Cost);
+        Assert.Equal("$2.00", En.Describe(days, Today, "claude-opus-5-5").Periods[0].Cost);
+    }
+
+    [Fact]
     public void Empty_without_tokens_in_30_days()
     {
         var old = new Dictionary<DateOnly, IReadOnlyDictionary<string, TokenUsage>>

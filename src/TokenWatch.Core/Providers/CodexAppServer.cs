@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using Microsoft.Extensions.Logging;
@@ -31,14 +32,20 @@ public sealed class CodexAppServer : ICodexAppServer
         // Reading stderr keeps the process from blocking on a full pipe. Its text stays out of the log.
         var errorLines = CountLinesAsync(process.StandardError, log);
 
+        // On Windows a read from the pipe of a child does not end on cancel. The kill closes the pipe.
+        using var kill = limit.Token.Register(() => Kill(process, log));
+
         try
         {
             var reading = await CodexRpc.ExchangeAsync(process.StandardInput, process.StandardOutput, log, limit.Token);
+
+            // A killed process looks like one that closed stdout, the time limit must stay a time limit.
+            limit.Token.ThrowIfCancellationRequested();
             process.StandardInput.Close();
             await WaitForExitAsync(process, log, ct);
             return reading;
         }
-        catch (IOException)
+        catch (IOException) when (!limit.IsCancellationRequested)
         {
             // Died before reading stdin, which looks the same as closing stdout early.
             log.LogWarning("Codex: app-server closed stdin");
@@ -52,19 +59,8 @@ public sealed class CodexAppServer : ICodexAppServer
 
     private static async Task StopAsync(Process process, Task<int> errorLines, ILogger log)
     {
-        try
+        if (Kill(process, log))
         {
-            if (!process.HasExited)
-            {
-                process.Kill(entireProcessTree: true);
-                log.LogDebug("Codex: app-server killed");
-                return;
-            }
-        }
-        catch (InvalidOperationException)
-        {
-            // It ended between the check and the kill.
-            log.LogDebug("Codex: app-server ended before it was killed");
             return;
         }
 
@@ -74,6 +70,28 @@ public sealed class CodexAppServer : ICodexAppServer
             "Codex: app-server exited with {ExitCode}, {Lines} stderr lines",
             process.ExitCode,
             errorLines.IsCompleted ? errorLines.Result : -1);
+    }
+
+    // False when the process had already exited by itself.
+    private static bool Kill(Process process, ILogger log)
+    {
+        try
+        {
+            if (process.HasExited)
+            {
+                return false;
+            }
+
+            process.Kill(entireProcessTree: true);
+            log.LogDebug("Codex: app-server killed");
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or Win32Exception)
+        {
+            // It ended between the check and the kill, or is already on its way out.
+            log.LogDebug("Codex: app-server ended before it was killed");
+        }
+
+        return true;
     }
 
     private static async Task WaitForExitAsync(Process process, ILogger log, CancellationToken ct)
