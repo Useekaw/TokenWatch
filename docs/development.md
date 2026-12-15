@@ -10,8 +10,6 @@ The repository holds three projects:
 
 To regenerate the list, run `ls -d src/* tests/*`.
 
-The design is in [design.md](design.md). The progress and all deviations from the design are in [progress.md](progress.md). Both documents are in German.
-
 ## Requirements
 
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) on Windows or Linux, in the version that `global.json` names. The container `mcr.microsoft.com/dotnet/sdk:10.0` also works.
@@ -45,10 +43,10 @@ docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/src -w /src \
 
 ## Release
 
-A tag `v<major>.<minor>.<patch>` starts the `release` workflow. The workflow runs the tests, builds the zip with the version from the tag, and creates a release.
+A tag `v<major>.<minor>.<patch>` starts the `release` workflow. The workflow runs the tests, builds the zip with the version from the tag, and creates a GitHub release with the zip.
 
 ```sh
 git tag v1.0.0 && git push origin v1.0.0
 ```
 
-A tag such as `v1.2.0-beta.1` also creates a normal release. Mark that release as a pre-release by hand afterwards.
+A tag with a suffix, such as `v1.2.0-beta.1`, creates a pre-release.
