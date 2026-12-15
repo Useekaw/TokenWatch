@@ -8,7 +8,7 @@ It supports exactly three tools:
 - **Codex:** OpenAI Codex CLI, signed in with ChatGPT.
 - **GitHub Copilot:** premium requests.
 
-TokenWatch is a private project. There are no accounts, no licence, and no server of its own. Everything runs locally on your machine.
+TokenWatch is a private project. It has no accounts and no server of its own, and it is licensed under the [MIT License](LICENSE). Everything runs locally on your machine.
 
 ## What it is for
 
