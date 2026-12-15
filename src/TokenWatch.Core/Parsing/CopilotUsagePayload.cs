@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using TokenWatch.Core.Display;
 using TokenWatch.Core.Models;
+using static TokenWatch.Core.Parsing.JsonFields;
 
 namespace TokenWatch.Core.Parsing;
 
@@ -29,16 +30,16 @@ public static class CopilotUsagePayload
 
             var text = UiText.For(language);
             var formatter = new UsageFormatter(language);
-            var sku = Text(root, "access_type_sku");
+            var sku = NonEmpty(Text(root, "access_type_sku"));
             var reset = ResetOf(root);
 
             var premium = Child(Child(root, "quota_snapshots"), "premium_interactions");
-            var meter = premium is { } snapshot
-                ? Premium(snapshot, reset, text, formatter)
+            var meter = premium.ValueKind == JsonValueKind.Object
+                ? Premium(premium, reset, text, formatter)
                 : FreeChat(root, reset, text, formatter);
 
             return new CopilotUsage(
-                Text(root, "copilot_plan") ?? sku,
+                NonEmpty(Text(root, "copilot_plan")) ?? sku,
                 meter is null ? [] : [meter],
                 sku == EndedSku);
         }
@@ -135,26 +136,5 @@ public static class CopilotUsagePayload
             : null;
     }
 
-    private static JsonElement? Child(JsonElement? element, string name) =>
-        element is { ValueKind: JsonValueKind.Object } parent
-        && parent.TryGetProperty(name, out var value)
-        && value.ValueKind == JsonValueKind.Object
-            ? value
-            : null;
-
-    private static string? Text(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String && value.GetString() is { Length: > 0 } text
-            ? text
-            : null;
-
-    private static double? Number(JsonElement? element, string name) =>
-        element is { ValueKind: JsonValueKind.Object } parent
-        && parent.TryGetProperty(name, out var value)
-        && value.ValueKind == JsonValueKind.Number
-        && value.TryGetDouble(out var number)
-            ? number
-            : null;
-
-    private static bool IsTrue(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
+    private static string? NonEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
 }

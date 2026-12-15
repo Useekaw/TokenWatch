@@ -304,6 +304,23 @@ public sealed class ClaudeLogScannerTests : IDisposable
     }
 
     [Fact]
+    public void Old_deleted_file_with_only_old_days_leaves_the_cache()
+    {
+        WriteAged(Line("m1", 1, time: "2026-09-01T10:00:00Z"), "a.jsonl", TimeSpan.FromDays(46));
+        Write(Line("m2", 2), "b.jsonl");
+        var scanner = FirstScan();
+        Assert.Equal(1, Output(scanner, new DateOnly(2026, 9, 1)));
+
+        File.Delete(Log());
+        NextScan(scanner);
+
+        Assert.Equal(0, Output(scanner, new DateOnly(2026, 9, 1)));
+        Assert.Equal(2, Output(scanner));
+        Assert.DoesNotContain("a.jsonl", File.ReadAllText(_context.Paths.ClaudeParseCache));
+        Assert.Contains("b.jsonl", File.ReadAllText(_context.Paths.ClaudeParseCache));
+    }
+
+    [Fact]
     public void Key_stays_known_while_another_file_still_holds_it()
     {
         WriteAged(Line("m1", 1), "a.jsonl", TimeSpan.FromDays(46));

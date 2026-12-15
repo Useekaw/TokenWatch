@@ -19,8 +19,8 @@ public sealed class ClaudeLogScanner
     private const int KeyLength = 16;
     private const string SaveKey = "save:claude-parse-cache";
 
-    // Sits safely above Claude Code's 30-day log retention.
-    private static readonly TimeSpan KeyRetention = TimeSpan.FromDays(45);
+    // Sits safely above Claude Code's 30-day log retention and the longest period shown, a month.
+    private static readonly TimeSpan FileRetention = TimeSpan.FromDays(45);
 
     private static readonly EnumerationOptions AllLogs = new()
     {
@@ -90,7 +90,7 @@ public sealed class ClaudeLogScanner
 
         if (!ct.IsCancellationRequested)
         {
-            changed |= PruneKeys(paths);
+            changed |= PruneFiles(paths);
         }
 
         if (changed)
@@ -100,23 +100,34 @@ public sealed class ClaudeLogScanner
         }
     }
 
-    // Deleted logs lose their dedupe data after a while, their day totals stay.
-    private bool PruneKeys(List<string> found)
+    // Deleted logs lose their dedupe data after a while. Once all their days are that old as well,
+    // no period shown reaches them any more and the whole entry goes.
+    private bool PruneFiles(List<string> found)
     {
         var present = found.ToHashSet();
-        var limit = _context.Clock.GetUtcNow().UtcDateTime - KeyRetention;
+        var now = _context.Clock.GetUtcNow();
+        var limit = now.UtcDateTime - FileRetention;
+        var oldestDay = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now - FileRetention, _context.Clock.LocalTimeZone).DateTime);
         var pruned = false;
 
-        foreach (var (path, file) in _cache.Files)
+        foreach (var (path, file) in _cache.Files.ToList())
         {
-            if (file.ModifiedUtc >= limit || present.Contains(path) || (file.Keys.Count == 0 && file.Last is null))
+            if (file.ModifiedUtc >= limit || present.Contains(path))
             {
                 continue;
             }
 
-            file.Keys.Clear();
-            file.Last = null;
-            pruned = true;
+            if (file.Days.Keys.All(day => day < oldestDay))
+            {
+                _cache.Files.Remove(path);
+                pruned = true;
+            }
+            else if (file.Keys.Count > 0 || file.Last is not null)
+            {
+                file.Keys.Clear();
+                file.Last = null;
+                pruned = true;
+            }
         }
 
         if (pruned)

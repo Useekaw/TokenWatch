@@ -34,7 +34,6 @@ public sealed record ProviderMeter(string Id, string Label, MeterKind Kind)
     public TimeSpan? WindowLength { get; init; }
     public string? Text { get; init; }
     public string? Unit { get; init; }
-    public bool Regenerates { get; init; }
     public bool ContinuesPastLimit { get; init; }
 
     [JsonIgnore]

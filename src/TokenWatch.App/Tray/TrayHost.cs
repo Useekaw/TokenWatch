@@ -25,6 +25,7 @@ internal sealed class TrayHost(
     private readonly Dictionary<ToolId, TaskbarIcon> _icons = [];
     private TaskbarIcon? _app;
     private (bool Warning, double Scale)? _appLook;
+    private readonly Dictionary<ToolId, IconLook> _looks = [];
 
     // The program icon comes first, so it is also the first one Windows sees after a start.
     public void Show(AppIconModel app, IReadOnlyList<TrayIconModel> models, bool taskbarIsLight)
@@ -44,6 +45,7 @@ internal sealed class TrayHost(
         {
             _icons[gone].Dispose();
             _icons.Remove(gone);
+            _looks.Remove(gone);
         }
 
         foreach (var model in models)
@@ -55,8 +57,15 @@ internal sealed class TrayHost(
             }
 
             icon.ToolTipText = model.ToolTip;
-            using var image = TrayIconRenderer.Render(model, taskbarIsLight);
-            icon.UpdateIcon(image);
+
+            // Shown again every half minute, drawn again only when something visible changed.
+            var drawn = new IconLook(model.Text, model.Danger, model.Pace, model.ShowsWarning, taskbarIsLight, ScreenInfo.Scale);
+            if (_looks.GetValueOrDefault(model.Tool) != drawn)
+            {
+                using var image = TrayIconRenderer.Render(model, taskbarIsLight);
+                icon.UpdateIcon(image);
+                _looks[model.Tool] = drawn;
+            }
         }
     }
 
@@ -128,9 +137,13 @@ internal sealed class TrayHost(
         }
 
         _icons.Clear();
+        _looks.Clear();
         _app?.Dispose();
         _app = null;
     }
+
+    // Everything the renderer draws from, the tooltip is not part of the image.
+    private sealed record IconLook(string Text, DangerLevel Danger, PaceDirection Pace, bool ShowsWarning, bool TaskbarIsLight, double Scale);
 
     private TaskbarIcon Create(Guid id)
     {

@@ -2,6 +2,7 @@ using System.Windows.Threading;
 using Microsoft.Extensions.Logging;
 using TokenWatch.App.Platform;
 using TokenWatch.Core.Display;
+using TokenWatch.Core.Logging;
 using TokenWatch.Core.Models;
 using TokenWatch.Core.Storage;
 
@@ -220,6 +221,12 @@ internal sealed class ReadoutHost : IDisposable
             {
                 _finding = false;
                 _elementsAt = DateTime.UtcNow;
+                if (task.Exception is { } failure)
+                {
+                    // Read here, an error nobody looks at would surface later as an unhandled one.
+                    _log.LogWarning("Taskbar elements not found: {Error}", LogSafety.Describe(failure.GetBaseException()));
+                }
+
                 var found = task.IsCompletedSuccessfully ? task.Result : (null, null);
                 if (found.Start.HasValue != _elements.Start.HasValue)
                 {
