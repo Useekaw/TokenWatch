@@ -22,6 +22,11 @@
       "description": "Packages from the .NET monorepo follow the LTS major",
       "matchSourceUrls": ["https://github.com/dotnet/**"],
       "allowedVersions": "/^\\d*[02468]\\./"
+    },
+    {
+      "description": "Serilog.Extensions.Logging follows the major of Microsoft.Extensions.Logging",
+      "matchPackageNames": ["Serilog.Extensions.Logging"],
+      "allowedVersions": "/^\\d*[02468]\\./"
     }
   ]
 }
