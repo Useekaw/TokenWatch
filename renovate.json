@@ -5,6 +5,11 @@
   "ignoreTests": false,
   "pre-commit": { "enabled": true },
   "packageRules": [
+    {
+      "description": "Maintained, but releases rarely",
+      "matchPackageNames": ["pre-commit/pre-commit-hooks"],
+      "abandonmentThreshold": null
+    },
     { "matchUpdateTypes": ["patch", "pin", "pinDigest", "digest"], "automerge": true },
     { "matchUpdateTypes": ["minor"], "automerge": false },
     { "matchUpdateTypes": ["major"], "automerge": false },
