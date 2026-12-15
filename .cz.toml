@@ -1,0 +1,8 @@
+[tool.commitizen]
+name = "cz_conventional_commits"
+tag_format = "v$version"
+# Tags such as v1.2.0-beta.1 instead of PEP 440 versions.
+version_scheme = "semver2"
+# The version lives only in the git tags.
+version_provider = "scm"
+major_version_zero = false

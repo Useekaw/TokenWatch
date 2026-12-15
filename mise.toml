@@ -1,0 +1,43 @@
+[tools]
+# global.json sets the minimum SDK; any 10.0 SDK above it works.
+dotnet = "10"
+uv = "0.13.15"
+"pipx:commitizen" = "4.20.1"
+"pipx:pre-commit" = "4.7.0"
+
+# `mise tasks` lists everything, `mise run <task> [-- args]` runs a task.
+
+[tasks.setup]
+description = "Install the pre-commit and commit-msg hooks"
+run = "pre-commit install"
+
+[tasks.build]
+description = "Build the solution"
+run = "dotnet build"
+
+[tasks.test]
+description = "Run the tests"
+run = "dotnet test"
+
+[tasks.lint]
+description = "Run all pre-commit hooks on all files"
+run = "pre-commit run --all-files"
+
+[tasks.package]
+description = "Build the zip, e.g. `mise run package -- 1.2.3`"
+run = "sh scripts/package.sh"
+
+# The next version comes from the commits since the last tag. Pushing the tag
+# starts the release workflow. Pre-release: `mise run release -- --prerelease beta`.
+[tasks.release]
+description = "Tag the next version from the commits and push the tag"
+run = '''
+#!/bin/sh
+set -eu
+git fetch -q origin
+[ "$(git branch --show-current)" = main ] || { echo "Run on main" >&2; exit 1; }
+[ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || { echo "main is not origin/main" >&2; exit 1; }
+next=$(cz bump --get-next "$@")
+git tag -a "v$next" -m "TokenWatch $next"
+git push origin "v$next"
+'''
