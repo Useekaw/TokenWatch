@@ -3,6 +3,7 @@
   "extends": ["config:best-practices"],
   "semanticCommits": "enabled",
   "ignoreTests": false,
+  "pre-commit": { "enabled": true },
   "packageRules": [
     { "matchUpdateTypes": ["patch", "pin", "pinDigest", "digest"], "automerge": true },
     { "matchUpdateTypes": ["minor"], "automerge": false },

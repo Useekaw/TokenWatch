@@ -16,6 +16,17 @@ You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) on
 
 TokenWatch bundles two libraries. [H.NotifyIcon](https://github.com/HavenDV/H.NotifyIcon) draws the tray icons and sends the notifications. [Serilog](https://serilog.net) writes the log file. The tests use xUnit.
 
+## Tooling
+
+[mise](https://mise.jdx.dev) installs the .NET SDK, [commitizen](https://commitizen-tools.github.io/commitizen/), and [pre-commit](https://pre-commit.com), and runs the tasks. Run `mise tasks` to list them.
+
+```sh
+mise install
+mise run setup
+```
+
+`mise run setup` installs the git hooks. They check whitespace, line endings, and YAML, JSON, and TOML files on every commit. The commit message must follow [Conventional Commits](https://www.conventionalcommits.org).
+
 ## Build and test
 
 Build and tests also run on Linux. The app itself starts only on Windows.
@@ -45,8 +56,11 @@ docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/src -w /src \
 
 A tag `v<major>.<minor>.<patch>` starts the `release` workflow. The workflow runs the tests, builds the zip with the version from the tag, and creates a GitHub release with the zip.
 
+`mise run release` takes the next version from the commits since the last tag, then creates and pushes the tag. It runs only on an up-to-date `main`.
+
 ```sh
-git tag v1.0.0 && git push origin v1.0.0
+mise run release
+mise run release -- --prerelease beta
 ```
 
 A tag with a suffix, such as `v1.2.0-beta.1`, creates a pre-release.
