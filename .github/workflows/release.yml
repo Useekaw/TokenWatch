@@ -13,17 +13,32 @@ jobs:
       DOTNET_NOLOGO: 'true'
       DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
     steps:
+      # Full history: the release notes come from the commits since the last tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
-          global-json-file: global.json
+          fetch-depth: 0
+
+      # Installs the .NET SDK and commitizen from mise.toml.
+      - uses: jdx/mise-action@ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd # v5.6.1
 
       - name: Test
         run: dotnet test -c Release --logger "console;verbosity=normal"
 
       - name: Package
         run: sh scripts/package.sh "${GITHUB_REF_NAME#v}"
+
+      # A pre-release lists the changes since the last tag. A final release
+      # lists all changes since the last final release, betas included.
+      - name: Release notes
+        run: |
+          case "$GITHUB_REF_NAME" in
+            *-*) cz changelog "$GITHUB_REF_NAME" --dry-run > notes.md ;;
+            *)
+              previous=$(git tag --list 'v*.*.*' --sort=-v:refname --merged "$GITHUB_REF_NAME" \
+                | grep -v -- - | grep -vx "$GITHUB_REF_NAME" | head -n 1 || true)
+              cz changelog ${previous:+--start-rev "$previous"} --merge-prerelease --dry-run > notes.md ;;
+          esac
+          cat notes.md
 
       # A tag with a suffix such as v1.2.0-beta.1 becomes a pre-release.
       - name: Release
@@ -34,4 +49,4 @@ jobs:
           prerelease=""
           case "$version" in *-*) prerelease="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" "artifacts/TokenWatch-$version-win-x64.zip" \
-            --title "TokenWatch $version" --verify-tag $prerelease
+            --title "TokenWatch $version" --notes-file notes.md --verify-tag $prerelease

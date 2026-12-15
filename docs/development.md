@@ -63,4 +63,4 @@ mise run release
 mise run release -- --prerelease beta
 ```
 
-A tag with a suffix, such as `v1.2.0-beta.1`, creates a pre-release.
+A tag with a suffix, such as `v1.2.0-beta.1`, creates a pre-release. The release notes come from the commits: a pre-release lists the changes since the last tag, a final release all changes since the last final release. Only `feat`, `fix`, `refactor`, `perf`, and breaking changes appear.
