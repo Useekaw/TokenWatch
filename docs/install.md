@@ -14,7 +14,7 @@ TokenWatch is portable. It needs no installer and no admin rights.
 ## Install
 
 1. If the .NET 10 Desktop Runtime is missing, install it.
-2. Download `TokenWatch-<version>-win-x64.zip` from the releases page of the repository.
+2. Download `TokenWatch-<version>-win-x64.zip` from the [releases page](https://github.com/Useekaw/TokenWatch/releases).
 3. SmartScreen blocks the first start of a downloaded zip. Before you extract the zip, remove the download mark:
 
    ```powershell
