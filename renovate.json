@@ -8,12 +8,12 @@
     { "matchUpdateTypes": ["minor"], "automerge": false },
     { "matchUpdateTypes": ["major"], "automerge": false },
     {
-      "description": ".NET SDK nur LTS: gerade Major-Versionen",
+      "description": ".NET SDK on LTS only: even major versions",
       "matchDatasources": ["dotnet-version"],
       "allowedVersions": "/^\\d*[02468]\\./"
     },
     {
-      "description": "Pakete aus dem .NET-Monorepo folgen dem LTS-Major",
+      "description": "Packages from the .NET monorepo follow the LTS major",
       "matchSourceUrls": ["https://github.com/dotnet/**"],
       "allowedVersions": "/^\\d*[02468]\\./"
     }
