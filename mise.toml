@@ -1,7 +1,7 @@
 [tools]
 # global.json sets the minimum SDK; any 10.0 SDK above it works.
 dotnet = "10"
-uv = "0.13.17"
+uv = "0.14.0"
 "pipx:commitizen" = "4.20.2"
 "pipx:pre-commit" = "4.7.0"
 
